@@ -12,7 +12,27 @@ export default function Login() {
   const [pin, setPin] = useState("");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
+  const [root, setRoot] = useState<null | { user: string; pin: string; proof?: string; list?: { code: string; name: string }[] }>(null);
   const toast = useToast();
+
+  const rootLogin = async () => {
+    if (!root || busy) return;
+    setBusy(true);
+    try {
+      const r = await post<{ proof: string; businesses: { code: string; name: string }[] }>("/auth/root-login", { username: root.user, pin: root.pin });
+      setRoot({ ...root, proof: r.proof, list: r.businesses, pin: "" });
+    } catch (e) { toast((e as Error).message, "err"); }
+    setBusy(false);
+  };
+  const rootEnter = async (c: string) => {
+    if (!root?.proof || busy) return;
+    setBusy(true);
+    try {
+      const r = await post<{ token: string; code: string }>("/auth/root-enter", { proof: root.proof, code: c });
+      store.token = r.token; store.code = r.code; store.outlet = null;
+      location.href = "/";
+    } catch (e) { toast((e as Error).message, "err"); setBusy(false); }
+  };
 
   const lookup = async (c = code) => {
     setErr("");
@@ -40,15 +60,33 @@ export default function Login() {
     <div className="login">
       <div className="box">
         <div className="row"><div className="logo">{Icon.cup}</div><div><h1 style={{ fontSize: 22 }}>Cafe & Hotel</h1><div className="muted small">Staff login</div></div></div>
-        {!biz && (
+        {root && (
+          <div className="col">
+            {!root.list ? (
+              <form className="col" onSubmit={(e) => { e.preventDefault(); rootLogin(); }}>
+                <h2 style={{ fontSize: 18 }}>Root login</h2>
+                <Field label="Username"><input value={root.user} onChange={(e) => setRoot({ ...root, user: e.target.value })} autoCapitalize="none" autoComplete="username" /></Field>
+                <Field label="PIN"><input type="password" inputMode="numeric" value={root.pin} onChange={(e) => setRoot({ ...root, pin: e.target.value.replace(/\D/g, "") })} autoComplete="current-password" autoFocus /></Field>
+                <button className="btn primary lg" type="submit" disabled={busy || root.pin.length < 4}>Log in</button>
+              </form>
+            ) : (
+              <>
+                <div><h2 style={{ fontSize: 18 }}>Choose a business</h2><div className="muted small">Root can enter any business and every outlet.</div></div>
+                <div className="staffgrid">{root.list.map((b) => <button key={b.code} className="staffbtn" disabled={busy} onClick={() => rootEnter(b.code)}><b>{b.name}</b><span className="muted small">{b.code}</span></button>)}</div>
+              </>
+            )}
+            <button className="btn sm" onClick={() => setRoot(null)}>Back to staff login</button>
+          </div>
+        )}
+        {!root && !biz && (
           <form onSubmit={(e) => { e.preventDefault(); lookup(); }} className="col">
             <Field label="Business code"><input value={code} onChange={(e) => setCode(e.target.value)} autoCapitalize="none" autoFocus /></Field>
             {err && <div className="note warn"><strong>{err}</strong></div>}
             <button className="btn primary lg" type="submit">Continue</button>
-            <p className="hint">New here? <Link to="/signup">Set up your business</Link></p>
+            <p className="hint">New here? <Link to="/signup">Set up your business</Link> · <button type="button" className="linkbtn" style={{ color: "var(--teal)", padding: "12px 4px" }} onClick={() => setRoot({ user: "root", pin: "" })}>Root login</button></p>
           </form>
         )}
-        {biz && !who && (
+        {!root && biz && !who && (
           <>
             <div><h2 style={{ fontSize: 18 }}>{biz.name}</h2><div className="muted small">Who is working?</div></div>
             <div className="staffgrid">{biz.staff.map((s) => <button key={s.id} className="staffbtn" onClick={() => { setWho(s); setPin(""); }}><b>{s.name}</b><span className="muted small">{ROLE[s.role]}</span></button>)}</div>
@@ -56,7 +94,7 @@ export default function Login() {
             {store.code === "himal" && <p className="hint">Demo PINs: owner 1111 · manager 2222 · cashier 3333 · waiter 4444 · kitchen 5555 · receptionist 6666 · housekeeping 7777</p>}
           </>
         )}
-        {biz && who && (
+        {!root && biz && who && (
           <>
             <div className="row sp"><div><h2 style={{ fontSize: 18 }}>{who.name}</h2><div className="muted small">Enter your PIN</div></div><button className="btn sm" onClick={() => setWho(null)}>Back</button></div>
             <div className="dots" aria-label={`${pin.length} digits entered`}>{[0, 1, 2, 3, 4, 5].map((i) => <i key={i} className={i < pin.length ? "on" : ""} style={{ display: i >= 4 && i >= pin.length ? "none" : "block" }} />)}</div>

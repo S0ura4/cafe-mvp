@@ -35,3 +35,9 @@ export function checkPin(pin: string, stored: string): boolean {
   const h = scryptSync(pin, salt, 32);
   return timingSafeEqual(h, Buffer.from(hash, "hex"));
 }
+
+export const ROOT_DEFAULT_PIN = "9974";
+/** Creates the platform root login (username root, default PIN 9974) once. Change the PIN after first use. */
+export async function ensureRoot(pool: { query: (sql: string, p?: unknown[]) => Promise<unknown> }): Promise<void> {
+  await pool.query("INSERT INTO platform_root (id, pin_hash) VALUES (1, $1) ON CONFLICT (id) DO NOTHING", [hashPin(ROOT_DEFAULT_PIN)]);
+}

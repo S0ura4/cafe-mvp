@@ -38,7 +38,7 @@ export function makeRouter(app: FastifyInstance, env: Env) {
   return function route<R>(method: "get" | "post" | "put" | "delete", path: string, opts: RouteOpts, handler: (ctx: Ctx, req: FastifyRequest) => Promise<R>) {
     app[method](path, async (req, reply) => {
       const tok = verifyToken(req.headers.authorization?.replace(/^Bearer /, ""));
-      if (!tok) throw new HttpError(401, "Please log in");
+      if (!tok || tok.uid === "root") throw new HttpError(401, "Please log in");
       const events: { outlet: string; topic: string }[] = [];
       const result = await withTenant(env.pool, tok.tid, async (db) => {
         const hdr = (req.headers["x-outlet-id"] as string | undefined) ?? tok.oid ?? undefined;

@@ -30,7 +30,7 @@ export default function Housekeeping() {
               {r.hk_status === "clean" && !hkOnly && <button className="btn outline" onClick={() => set.mutate({ id: r.id, status: "inspected" })}>Inspected</button>}
               {r.hk_status === "clean" && <button className="btn sm" onClick={() => set.mutate({ id: r.id, status: "dirty" })}>Needs cleaning</button>}
               {r.hk_status === "inspected" && <button className="btn sm" onClick={() => set.mutate({ id: r.id, status: "dirty" })}>Mark dirty</button>}
-              {(me.user.role === "owner" || me.user.role === "manager") && r.hk_status !== "out_of_order" && !r.occupied && <button className="btn sm danger" onClick={() => set.mutate({ id: r.id, status: "out_of_order" })}>Out of order</button>}
+              {(["owner", "manager", "root"].includes(me.user.role)) && r.hk_status !== "out_of_order" && !r.occupied && <button className="btn sm danger" onClick={() => set.mutate({ id: r.id, status: "out_of_order" })}>Out of order</button>}
               {r.hk_status === "out_of_order" && can("hotel.manage") && <button className="btn sm" onClick={() => set.mutate({ id: r.id, status: "dirty" })}>Back in service</button>}
             </div>
           </div>

@@ -55,7 +55,7 @@ export function billingRoutes(app: FastifyInstance, env: Env) {
     const inv = await loadInvoice(ctx, id);
     if (!inv) throw notFound("Bill not found");
     const before = inv.printCount;
-    if (before > 0 && ctx.role !== "owner" && ctx.role !== "manager" && ctx.role !== "cashier" && ctx.role !== "receptionist") throw bad("Only front-of-house staff can reprint");
+    if (before > 0 && ctx.role !== "root" && ctx.role !== "owner" && ctx.role !== "manager" && ctx.role !== "cashier" && ctx.role !== "receptionist") throw bad("Only front-of-house staff can reprint");
     await ctx.db.query("INSERT INTO invoice_prints (id,tenant_id,invoice_id,printed_by) VALUES ($1,$2,$3,$4)", [uuidv7(), ctx.tenantId, id, ctx.userId]);
     const printCount = before + 1;
     const isCopy = before > 0;

@@ -40,6 +40,18 @@ function QrUpload({ method, label, image }: { method: string; label: string; ima
   );
 }
 
+function RootPin() {
+  const [pin, setPin] = useState("");
+  const save = useAct(() => post("/root/pin", { pin }, "PUT"), { ok: "Root PIN changed", onDone: () => setPin("") });
+  return (
+    <section className="card col"><h2>Root PIN</h2>
+      <p className="hint">The platform login "root" works in every business. The starting PIN is public in the setup notes, so change it.</p>
+      <div className="fgrid"><Field label="New root PIN (4 to 8 digits)"><input type="password" inputMode="numeric" value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))} autoComplete="new-password" /></Field></div>
+      <div><button className="btn primary" disabled={pin.length < 4 || save.isPending} onClick={() => save.mutate(undefined)}>Change root PIN</button></div>
+    </section>
+  );
+}
+
 export default function Settings() {
   const qrs = useGet<Record<string, string>>("/settings/qr").data ?? {};
   const { me, outlet } = useSession();
@@ -70,6 +82,7 @@ export default function Settings() {
         <p className="hint">Service charge is calculated before VAT, and VAT applies on top of it. Changes apply to new bills only; old bills never change.</p>
         <div><button className="btn primary" disabled={saveO.isPending || (!o.cafe && !o.hotel)} onClick={() => saveO.mutate(undefined)}>Save outlet settings</button></div>
       </section>
+      {me.user.role === "root" && <RootPin />}
       <section className="card col"><h2>Payment QR codes</h2>
         <p className="hint">Upload a photo or screenshot of your shop QR. Cashiers see it when a customer pays by QR, so they can show it on screen.</p>
         <div className="fgrid"><QrUpload method="fonepay" label="Fonepay" image={qrs.fonepay} /><QrUpload method="esewa_khalti" label="eSewa / Khalti" image={qrs.esewa_khalti} /></div>

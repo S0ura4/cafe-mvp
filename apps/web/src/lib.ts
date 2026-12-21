@@ -68,7 +68,7 @@ export const dual = (s: string) => `${bs(s)} BS (${dLong(s)})`;
 export const nights = (a: string, b: string) => Math.round((adObj(b).getTime() - adObj(a).getTime()) / 86400000);
 export const timeOf = (iso: string) => new Date(iso).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
 export const METHOD: Record<string, string> = { cash: "Cash", card: "Card", fonepay: "Fonepay QR", esewa_khalti: "eSewa / Khalti", credit: "Customer credit", deposit: "Advance deposit", room: "Charged to room" };
-export const ROLE: Record<string, string> = { owner: "Owner", manager: "Manager", cashier: "Cashier", waiter: "Waiter", kitchen: "Kitchen", receptionist: "Receptionist", housekeeping: "Housekeeping" };
+export const ROLE: Record<string, string> = { root: "Root (platform admin)", owner: "Owner", manager: "Manager", cashier: "Cashier", waiter: "Waiter", kitchen: "Kitchen", receptionist: "Receptionist", housekeeping: "Housekeeping" };
 
 export async function download(path: string, name: string) {
   const res = await api<Response>(path, { raw: true });

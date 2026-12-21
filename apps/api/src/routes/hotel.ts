@@ -312,7 +312,7 @@ export function hotelRoutes(app: FastifyInstance, env: Env) {
     if (!l) throw notFound();
     if (l.fstatus !== "open") throw bad("This folio is already settled");
     if (l.kind === "deposit" || l.reverses_id) throw bad("This line cannot be reversed");
-    if (["room", "restaurant"].includes(l.kind) && ctx.role !== "owner" && ctx.role !== "manager") throw new HttpError(403, "A manager must reverse room and restaurant charges");
+    if (["room", "restaurant"].includes(l.kind) && ctx.role !== "root" && ctx.role !== "owner" && ctx.role !== "manager") throw new HttpError(403, "A manager must reverse room and restaurant charges");
     if ((await ctx.db.query("SELECT 1 FROM folio_lines WHERE reverses_id=$1", [lineId])).rowCount) throw bad("Already reversed");
     await ctx.db.query(`INSERT INTO folio_lines (id,tenant_id,folio_id,kind,description,qty,unit_price,price_includes_tax,vatable,service_chargeable,discount,reverses_id,source_order_id,business_date,note,posted_by)
       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`, [uuidv7(), ctx.tenantId, l.folio_id, l.kind, `Reversal: ${l.description}`, l.qty, l.unit_price, l.price_includes_tax, l.vatable, l.service_chargeable, l.discount, lineId, l.source_order_id, ctx.outlet.business_date, b.reason, ctx.userId]);
@@ -433,7 +433,7 @@ export function hotelRoutes(app: FastifyInstance, env: Env) {
     const r = (await ctx.db.query("SELECT number, hk_status FROM rooms WHERE id=$1 FOR UPDATE", [id])).rows[0];
     if (!r) throw notFound();
     if (ctx.role === "housekeeping" && !["clean", "dirty"].includes(b.status)) throw new HttpError(403, "Housekeeping can mark rooms clean or dirty");
-    if (b.status === "out_of_order" && ctx.role !== "owner" && ctx.role !== "manager") throw new HttpError(403, "A manager must take a room out of order");
+    if (b.status === "out_of_order" && ctx.role !== "root" && ctx.role !== "owner" && ctx.role !== "manager") throw new HttpError(403, "A manager must take a room out of order");
     if (b.status === "inspected" && r.hk_status !== "clean") throw bad("Only a clean room can be inspected");
     if ((b.status === "out_of_order") && (await ctx.db.query("SELECT 1 FROM reservations WHERE room_id=$1 AND status='in_house'", [id])).rowCount) throw bad("A guest is in this room");
     await ctx.db.query("UPDATE rooms SET hk_status=$1 WHERE id=$2", [b.status, id]);

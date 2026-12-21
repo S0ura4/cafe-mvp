@@ -39,7 +39,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 }
 
 export function homeFor(role: string, outlet: Outlet) {
-  if (role === "owner" || role === "manager") return "/dashboard";
+  if (role === "owner" || role === "manager" || role === "root") return "/dashboard";
   if (role === "cashier") return outlet.cafe_enabled ? "/billing" : "/rooms";
   if (role === "waiter") return "/tables";
   if (role === "kitchen") return "/kitchen";

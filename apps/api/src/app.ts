@@ -1,3 +1,4 @@
+import { ensureRoot } from "./auth.js";
 import Fastify from "fastify";
 import cors from "@fastify/cors";
 import { ZodError } from "zod";
@@ -11,6 +12,7 @@ import { hotelRoutes } from "./routes/hotel.js";
 
 export async function buildApp(pool: Pool, rt: Realtime = { emit() {} }) {
   const app = Fastify({ logger: process.env.NODE_ENV === "test" ? false : { level: "warn" } });
+  await ensureRoot(pool);
   await app.register(cors, { origin: true, exposedHeaders: ["content-disposition"] });
 
   app.setErrorHandler((err: any, _req, reply) => {

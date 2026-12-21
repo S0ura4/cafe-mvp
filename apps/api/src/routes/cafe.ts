@@ -26,7 +26,7 @@ export async function loadOrder(ctx: Ctx, id: string) {
 }
 
 async function approver(ctx: Ctx, pin?: string): Promise<{ id: string; name: string }> {
-  if (ctx.role === "manager" || ctx.role === "owner") return { id: ctx.userId, name: ctx.userName };
+  if (ctx.role === "manager" || ctx.role === "owner" || ctx.role === "root") return { id: ctx.userId, name: ctx.userName };
   if (!pin) throw new HttpError(403, "Manager PIN needed");
   const mgrs = (await ctx.db.query("SELECT id,name,pin_hash FROM users WHERE active AND role IN ('manager','owner')")).rows;
   const m = mgrs.find((u: any) => checkPin(pin, u.pin_hash));

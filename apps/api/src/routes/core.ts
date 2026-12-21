@@ -1,7 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { ROLE_PERMS, ROLES, uuidv7 } from "@app/shared";
-import { checkPin, hashPin, signToken } from "../auth.js";
+import { checkPin, hashPin, signToken, verifyToken } from "../auth.js";
 import { withTenant } from "../db.js";
 import { audit, bad, HttpError, makeRouter, notFound, type Env } from "../framework.js";
 import { addDays } from "../lib/invoice.js";
@@ -25,7 +25,7 @@ export function coreRoutes(app: FastifyInstance, env: Env) {
     if (!tid) throw new HttpError(404, "No business with that code");
     return withTenant(env.pool, tid, async (db) => ({
       name: (await db.query("SELECT name FROM tenants")).rows[0].name,
-      staff: (await db.query("SELECT id, name, role FROM users WHERE active ORDER BY array_position(ARRAY['owner','manager','cashier','waiter','kitchen','receptionist','housekeeping'], role), name")).rows,
+      staff: (await db.query("SELECT id, name, role FROM users WHERE active AND role <> 'root' ORDER BY array_position(ARRAY['owner','manager','cashier','waiter','kitchen','receptionist','housekeeping'], role), name")).rows,
     }));
   });
 
@@ -38,7 +38,7 @@ export function coreRoutes(app: FastifyInstance, env: Env) {
     if (!tid) throw new HttpError(404, "No business with that code");
     return withTenant(env.pool, tid, async (db) => {
       const u = (await db.query("SELECT * FROM users WHERE id=$1 AND active", [b.userId])).rows[0];
-      if (!u || !checkPin(b.pin, u.pin_hash)) {
+      if (!u || u.role === "root" || !checkPin(b.pin, u.pin_hash)) {
         const n = (fails.get(key)?.n ?? 0) + 1;
         fails.set(key, { n, until: Date.now() + 60_000 });
         throw new HttpError(401, "Wrong PIN");
@@ -49,6 +49,41 @@ export function coreRoutes(app: FastifyInstance, env: Env) {
       await db.query("INSERT INTO audit_log (tenant_id,user_id,action,entity,entity_id) VALUES ($1,$2,'login','user',$3)", [tid, u.id, u.id]);
       return { token };
     });
+  });
+
+  // ---------- platform root: one login that can enter every business ----------
+  app.post("/auth/root-login", async (req) => {
+    const b = z.object({ username: z.string(), pin: z.string().min(4).max(8) }).parse(req.body);
+    const f = fails.get("root");
+    if (f && f.n >= 5 && f.until > Date.now()) throw new HttpError(429, "Too many wrong attempts. Wait a minute.");
+    const r = (await env.pool.query("SELECT username, pin_hash FROM platform_root WHERE id=1")).rows[0];
+    if (!r || b.username.trim().toLowerCase() !== r.username || !checkPin(b.pin, r.pin_hash)) {
+      fails.set("root", { n: (fails.get("root")?.n ?? 0) + 1, until: Date.now() + 60_000 });
+      throw new HttpError(401, "Wrong username or PIN");
+    }
+    fails.delete("root");
+    const businesses = (await env.pool.query("SELECT code, name FROM list_businesses()")).rows;
+    return { proof: signToken({ uid: "root", tid: "root", role: "root", oid: null }, 60 * 60), businesses };
+  });
+  app.post("/auth/root-enter", async (req) => {
+    const b = z.object({ proof: z.string(), code: z.string() }).parse(req.body);
+    const p = verifyToken(b.proof);
+    if (!p || p.uid !== "root") throw new HttpError(401, "Root session expired. Log in again.");
+    const tid = (await env.pool.query("SELECT resolve_tenant($1) AS id", [b.code])).rows[0].id as string | null;
+    if (!tid) throw new HttpError(404, "No business with that code");
+    const hash = (await env.pool.query("SELECT pin_hash FROM platform_root WHERE id=1")).rows[0].pin_hash as string;
+    return withTenant(env.pool, tid, async (db) => {
+      let u = (await db.query("SELECT id FROM users WHERE role='root'")).rows[0];
+      if (!u) u = (await db.query("INSERT INTO users (id,tenant_id,name,role,pin_hash) VALUES ($1,$2,'root','root',$3) RETURNING id", [uuidv7(), tid, hash])).rows[0];
+      await db.query("INSERT INTO audit_log (tenant_id,user_id,action,entity,entity_id) VALUES ($1,$2,'root.entered','user',$3)", [tid, u.id, u.id]);
+      return { token: signToken({ uid: u.id, tid, role: "root", oid: null }), code: b.code.toLowerCase() };
+    });
+  });
+  route("put", "/root/pin", {}, async (ctx, req) => {
+    if (ctx.role !== "root") throw new HttpError(403, "Only root can change this");
+    const b = z.object({ pin: z.string().regex(/^\d{4,8}$/, "PIN must be 4 to 8 digits") }).parse(req.body);
+    await ctx.db.query("UPDATE platform_root SET pin_hash=$1, updated_at=now() WHERE id=1", [hashPin(b.pin)]);
+    await audit(ctx, "root.pin_changed", "user", ctx.userId, null, null);
   });
 
   app.post("/auth/signup", async (req) => {
@@ -128,10 +163,10 @@ export function coreRoutes(app: FastifyInstance, env: Env) {
 
   // ---------- staff ----------
   route("get", "/staff", { perm: "staff.manage" }, async (ctx) =>
-    (await ctx.db.query("SELECT u.id,u.name,u.role,u.phone,u.active,u.outlet_id,o.name AS outlet_name FROM users u LEFT JOIN outlets o ON o.id=u.outlet_id ORDER BY u.active DESC, u.name")).rows);
+    (await ctx.db.query("SELECT u.id,u.name,u.role,u.phone,u.active,u.outlet_id,o.name AS outlet_name FROM users u LEFT JOIN outlets o ON o.id=u.outlet_id WHERE u.role <> 'root' ORDER BY u.active DESC, u.name")).rows);
   route("post", "/staff", { perm: "staff.manage" }, async (ctx, req) => {
     const b = z.object({ name: z.string().min(2), role: z.enum(ROLES), pin: z.string().regex(/^\d{4,6}$/, "PIN must be 4 to 6 digits"), phone: z.string().optional(), outletId: z.string().uuid().nullable().optional() }).parse(req.body);
-    if (b.role === "owner" && ctx.role !== "owner") throw new HttpError(403, "Only an owner can add an owner");
+    if (b.role === "owner" && ctx.role !== "owner" && ctx.role !== "root") throw new HttpError(403, "Only an owner can add an owner");
     const id = uuidv7();
     await ctx.db.query("INSERT INTO users (id,tenant_id,outlet_id,name,role,pin_hash,phone) VALUES ($1,$2,$3,$4,$5,$6,$7)", [id, ctx.tenantId, b.outletId ?? null, b.name, b.role, hashPin(b.pin), b.phone ?? null]);
     await audit(ctx, "staff.created", "user", id, null, { name: b.name, role: b.role });

@@ -14,7 +14,8 @@ export function uuidv7(): string {
 }
 
 export const ROLES = ["owner", "manager", "cashier", "waiter", "kitchen", "receptionist", "housekeeping"] as const;
-export type Role = (typeof ROLES)[number];
+/** Staff roles an owner can hand out. "root" is the platform admin and is never assignable. */
+export type Role = (typeof ROLES)[number] | "root";
 
 export const PERMS = [
   "order.create", "order.void", "bill.pay", "bill.discount", "bill.void", "bill.reprint",
@@ -26,6 +27,7 @@ export type Perm = (typeof PERMS)[number];
 
 const ALL = [...PERMS] as Perm[];
 export const ROLE_PERMS: Record<Role, Perm[]> = {
+  root: ALL,
   owner: ALL,
   manager: ALL.filter((p) => p !== "subscription.manage"),
   cashier: ["order.create", "order.void", "bill.pay", "bill.discount", "bill.reprint", "customers.manage", "day.close", "kitchen.view", "reports.view", "hotel.front"],

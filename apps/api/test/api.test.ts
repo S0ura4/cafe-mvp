@@ -461,3 +461,31 @@ describe("payment QR photos", () => {
     expect((await h.api("GET", "/settings/qr", undefined, cashier)).body.fonepay).toBeUndefined();
   });
 });
+
+describe("root platform login", () => {
+  it("rejects a wrong PIN, accepts root/9974, enters any business and sees all outlets", async () => {
+    expect((await h.api("POST", "/auth/root-login", { username: "root", pin: "1234" })).status).toBe(401);
+    const r = await h.api("POST", "/auth/root-login", { username: "root", pin: "9974" });
+    expect(r.status).toBe(200);
+    expect(r.body.businesses.some((b: any) => b.code === "himal")).toBe(true);
+    // a proof token is not a session token
+    expect((await h.api("GET", "/me", undefined, r.body.proof)).status).toBe(401);
+    const e = await h.api("POST", "/auth/root-enter", { proof: r.body.proof, code: "himal" });
+    expect(e.status).toBe(200);
+    const me = await h.api("GET", "/me", undefined, e.body.token);
+    expect(me.body.user.role).toBe("root");
+    expect(me.body.outlets.length).toBe(2);
+    expect((await h.api("GET", "/staff", undefined, e.body.token, K)).body.some((u: any) => u.role === "root")).toBe(false);
+    expect((await h.api("GET", "/reports/daily", undefined, e.body.token, K)).status).toBe(200);
+  });
+  it("root is hidden from staff lists and cannot sign in as a staff member", async () => {
+    const biz = await h.api("GET", "/auth/business/himal");
+    expect(biz.body.staff.some((s: any) => s.role === "root")).toBe(false);
+  });
+  it("root can change its PIN; ordinary owners cannot", async () => {
+    expect((await h.api("PUT", "/root/pin", { pin: "5555" }, owner)).status).toBe(403);
+    const r = await h.api("POST", "/auth/root-login", { username: "root", pin: "9974" });
+    const e = await h.api("POST", "/auth/root-enter", { proof: r.body.proof, code: "himal" });
+    expect((await h.api("PUT", "/root/pin", { pin: "9974" }, e.body.token)).status).toBe(200);
+  });
+});
