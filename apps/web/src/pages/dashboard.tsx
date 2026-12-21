@@ -10,7 +10,7 @@ const pct = (a: number, b: number) => (b ? Math.round(((a - b) / b) * 100) : nul
 export default function Dashboard() {
   const { me, outlet } = useSession();
   const [scope, setScope] = useState<string>(me.outlets.length > 1 ? "all" : outlet.id);
-  const d = useGet<any>("/dashboard", { outlet: scope, refetch: 30_000 });
+  const d = useGet<any>("/dashboard", { outlet: scope, refetch: 30_000, keepPrevious: true });
   if (!d.data) return <Loading />;
   const x = d.data;
   const dow = WD[adObj(x.date).getDay()];

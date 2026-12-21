@@ -11,7 +11,7 @@ const STATUS: Record<string, [string, "" | "green" | "amber" | "red" | "gray"]> 
 export default function Reservations() {
   const [tab, setTab] = useState("");
   const [q, setQ] = useState("");
-  const list = useGet<any[]>(`/reservations?status=${tab}&q=${encodeURIComponent(q)}`);
+  const list = useGet<any[]>(`/reservations?status=${tab}&q=${encodeURIComponent(q)}`, { keepPrevious: true });
   const [ci, setCi] = useState<string | null>(null);
   return (
     <Page>

@@ -1,5 +1,5 @@
 import { adToBs, formatBs } from "@app/calendar";
-import { QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useToast } from "./ui";
 
 // ---------- session storage ----------
@@ -35,8 +35,8 @@ export async function api<T = any>(path: string, opts: { method?: string; body?:
 export const qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 5_000, refetchOnWindowFocus: true } } });
 
 /** GET with caching. Re-fetches when the outlet changes and when the server says something changed. */
-export function useGet<T = any>(path: string | null, opts: { enabled?: boolean; refetch?: number; outlet?: string } = {}) {
-  return useQuery<T>({ queryKey: [path, opts.outlet ?? store.outlet], queryFn: () => api<T>(path!, { outlet: opts.outlet }), enabled: !!path && opts.enabled !== false, refetchInterval: opts.refetch });
+export function useGet<T = any>(path: string | null, opts: { enabled?: boolean; refetch?: number; outlet?: string; keepPrevious?: boolean } = {}) {
+  return useQuery<T>({ queryKey: [path, opts.outlet ?? store.outlet], queryFn: () => api<T>(path!, { outlet: opts.outlet }), enabled: !!path && opts.enabled !== false, refetchInterval: opts.refetch, placeholderData: opts.keepPrevious ? keepPreviousData : undefined });
 }
 
 /** Mutation that shows errors as a toast and refreshes data afterwards. */

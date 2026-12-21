@@ -18,7 +18,7 @@ export default function RoomBoard() {
   const nav = useNavigate();
   const toast = useToast();
   const [from, setFrom] = useState(outlet.business_date);
-  const board = useGet<any>(`/hotel/board?from=${from}&days=${DAYS}`);
+  const board = useGet<any>(`/hotel/board?from=${from}&days=${DAYS}`, { keepPrevious: true });
   const [sel, setSel] = useState<string | null>(null);
   const [booking, setBooking] = useState<null | { roomId?: string; checkIn?: string; checkOut?: string }>(null);
   const [drag, setDrag] = useState<Drag>(null);

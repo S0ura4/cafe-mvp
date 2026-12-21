@@ -113,8 +113,10 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 /* kitchen */
 .kds{background:#121417;color:#F2F2EF;min-height:100vh;padding:20px 24px;display:flex;flex-direction:column;gap:16px}
 .kds h1{font-size:24px}.kds .m{color:#A9AEB5;font-size:14px}
+.kds .stn{min-width:250px}
+.kds .cols.switching{opacity:.45;pointer-events:none;transition:opacity .15s}
 .kds .cols{flex:1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
-.kds .col2{background:#1C1F23;border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:12px;align-content:flex-start}
+.kds .col2{min-height:240px;background:#1C1F23;border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:12px;align-content:flex-start}
 .kds h2{font-size:15px;font-weight:600;color:#A9AEB5;text-transform:uppercase;letter-spacing:.06em}
 .ticket{background:#262A30;border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:6px;border:2px solid #262A30}
 .ticket.late{border-color:#F5B455}.ticket .t{font-family:var(--head);font-weight:700;font-size:20px}

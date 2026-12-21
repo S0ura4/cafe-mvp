@@ -8,7 +8,7 @@ const brief = (v: any) => (v ? Object.entries(v).filter(([, x]) => x !== null &&
 
 export default function Audit() {
   const [f, setF] = useState("");
-  const log = useGet<any[]>(`/audit?limit=200&action=${f}`);
+  const log = useGet<any[]>(`/audit?limit=200&action=${f}`, { keepPrevious: true });
   if (!log.data) return <Loading />;
   return (
     <Page>

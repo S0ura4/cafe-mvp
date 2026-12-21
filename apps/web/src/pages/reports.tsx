@@ -15,7 +15,7 @@ export default function Reports() {
   const [to, setTo] = useState(outlet.business_date);
   const [from, setFrom] = useState(addDays(outlet.business_date, -6));
   const [scope, setScope] = useState(outlet.id);
-  const r = useGet<any>(`/reports/${tab}?from=${from}&to=${to}`, { outlet: scope });
+  const r = useGet<any>(`/reports/${tab}?from=${from}&to=${to}`, { outlet: scope, keepPrevious: true });
   const name = TABS.find((t) => t.id === tab)!.label;
   return (
     <Page>
