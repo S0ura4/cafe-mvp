@@ -1,0 +1,4 @@
+{ "name": "@app/db", "version": "0.0.0", "private": true, "type": "module",
+  "scripts": { "test": "vitest run", "typecheck": "tsc -p ." },
+  "dependencies": { "pg": "^8.13.0" },
+  "devDependencies": { "@types/pg": "^8.11.0", "@types/node": "^22.0.0" } }

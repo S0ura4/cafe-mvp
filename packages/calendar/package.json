@@ -1,0 +1,3 @@
+{ "name": "@app/calendar", "version": "0.0.0", "private": true, "type": "module", "main": "src/index.ts",
+  "scripts": { "test": "vitest run", "typecheck": "tsc -p ." },
+  "dependencies": { "nepali-date-converter": "^3.4.2" }, "devDependencies": { "@types/node": "^22.0.0" } }

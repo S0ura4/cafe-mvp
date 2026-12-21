@@ -1,0 +1,16 @@
+# Full stack: PostgreSQL 16 + the app. Change the secrets before real use.
+services:
+  db:
+    image: postgres:16
+    environment: { POSTGRES_PASSWORD: change-me-owner, POSTGRES_DB: cafehotel }
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U postgres"], interval: 3s, retries: 20 }
+  app:
+    build: .
+    depends_on: { db: { condition: service_healthy } }
+    environment:
+      OWNER_DATABASE_URL: postgres://postgres:change-me-owner@db:5432/cafehotel
+      DATABASE_URL: postgres://app_user:app_user_dev@db:5432/cafehotel
+      JWT_SECRET: change-me-long-random-string
+    ports: ["3000:3000"]
+volumes: { pgdata: {} }

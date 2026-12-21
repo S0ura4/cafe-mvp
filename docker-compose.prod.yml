@@ -1,0 +1,19 @@
+# Production stack behind nginx. Secrets come from .env (never committed); see .env.example.
+# The database is only on the internal network; the app listens on 127.0.0.1 only.
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment: { POSTGRES_PASSWORD: "${OWNER_PASSWORD}", POSTGRES_DB: cafehotel }
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U postgres"], interval: 3s, retries: 20 }
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on: { db: { condition: service_healthy } }
+    environment:
+      OWNER_DATABASE_URL: "postgres://postgres:${OWNER_PASSWORD}@db:5432/cafehotel"
+      DATABASE_URL: "postgres://app_user:${APP_PASSWORD}@db:5432/cafehotel"
+      JWT_SECRET: "${JWT_SECRET}"
+    ports: ["127.0.0.1:3140:3000"]
+volumes: { pgdata: {} }

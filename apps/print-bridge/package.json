@@ -1,0 +1,3 @@
+{ "name": "@app/print-bridge", "version": "0.0.0", "private": true, "type": "module",
+  "scripts": { "start": "tsx src/index.ts", "test": "vitest run", "typecheck": "tsc -p ." },
+  "devDependencies": { "tsx": "^4.19.0", "@types/node": "^22.0.0" } }
