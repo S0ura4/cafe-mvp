@@ -1,6 +1,9 @@
 import { createHmac, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 import type { Role } from "@app/shared";
 
+if (process.env.NODE_ENV === "production" && (process.env.JWT_SECRET ?? "").length < 24) {
+  throw new Error("JWT_SECRET must be set (24+ characters) in production");
+}
 const SECRET = process.env.JWT_SECRET ?? "dev-secret-change-me";
 
 export interface TokenPayload { uid: string; tid: string; role: Role; oid: string | null; exp: number }

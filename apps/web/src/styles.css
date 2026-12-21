@@ -22,13 +22,13 @@ h1,h2,h3{font-family:var(--head);margin:0}
 .hdr{background:var(--hdr);color:#fff;padding:6px 24px;min-height:60px;display:flex;align-items:center;gap:14px;flex-wrap:wrap;position:sticky;top:0;z-index:20}
 .hdr .brand{font-family:var(--head);font-weight:700;font-size:18px;white-space:nowrap}
 .hdr nav{display:flex;gap:4px;flex-wrap:wrap}
-.hdr nav a,.hdr nav summary{color:var(--hdr-ink);text-decoration:none;padding:8px 10px;border-radius:8px;font-size:14px;list-style:none;cursor:pointer}
+.hdr nav a,.hdr nav summary{color:var(--hdr-ink);text-decoration:none;padding:12px 10px;min-height:44px;box-sizing:border-box;border-radius:8px;font-size:14px;list-style:none;cursor:pointer}
 .hdr nav a.on{color:#fff;background:var(--hdr2);font-weight:600}
 .hdr nav a:hover,.hdr nav summary:hover{color:#fff}
 .hdr .who{margin-left:auto;font-size:12.5px;color:var(--hdr-ink);display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:flex-end;min-width:0}
 .hdr .who select{max-width:200px}
 .hdr select{height:36px;border-radius:8px;border:1px solid #3A3F46;background:var(--hdr2);color:#fff;padding:0 8px}
-.hdr .linkbtn{background:none;border:0;color:var(--hdr-ink);text-decoration:underline;padding:4px}
+.hdr .linkbtn{background:none;border:0;color:var(--hdr-ink);text-decoration:underline;padding:12px 10px;min-height:44px}
 details.more{position:relative}details.more[open] .menu{display:flex}
 .menu{display:none;position:absolute;top:100%;left:0;background:var(--hdr);border:1px solid #333;border-radius:10px;padding:6px;flex-direction:column;min-width:190px;z-index:30}
 .menu a{display:block}
@@ -56,7 +56,7 @@ textarea{padding:10px 12px;height:auto;min-height:80px}
 label.f{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted)}
 label.f input,label.f select,label.f textarea{color:var(--ink);font-size:15px}
 .fgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
-.check{display:flex;align-items:center;gap:8px;font-size:14px}.check input{width:20px;height:20px}
+.check{display:flex;align-items:center;gap:8px;font-size:14px;min-height:44px;cursor:pointer}.check input{width:20px;height:20px}
 table{width:100%;border-collapse:collapse;font-size:14px}
 th,td{padding:10px 8px;text-align:left;border-bottom:1px solid var(--line2);vertical-align:middle}
 th{font-size:12px;color:var(--muted);font-weight:600}

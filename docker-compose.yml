@@ -11,6 +11,6 @@ services:
     environment:
       OWNER_DATABASE_URL: postgres://postgres:change-me-owner@db:5432/cafehotel
       DATABASE_URL: postgres://app_user:app_user_dev@db:5432/cafehotel
-      JWT_SECRET: change-me-long-random-string
+      JWT_SECRET: change-me-long-random-string-0123456789
     ports: ["3000:3000"]
 volumes: { pgdata: {} }
