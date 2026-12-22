@@ -78,13 +78,15 @@ export function AlertProvider({ children }: { children: ReactNode }) {
   }, [fresh.map((a) => a.key).join()]);
 
   const dismiss = (keys: string[]) => setDismissed((d) => { const next = new Set([...d, ...keys]); remember("alerts-dismissed", next); return next; });
-  // one at a time, so the screen stays usable; news fades by itself, a delay waits to be acknowledged
+  // one at a time, and news and delays fold into the menu badge after a few seconds so nothing stays covered.
+  // A guest's call stays until somebody answers it.
   const top = shown[0];
+  const passing = shown.filter((a) => a.kind !== "call").map((a) => a.key).join();
   useEffect(() => {
-    if (!top || top.kind === "late" || top.kind === "call") return;
-    const t = setTimeout(() => dismiss([top.key]), 8000);
+    if (!passing) return;
+    const t = setTimeout(() => dismiss(passing.split(",")), 8000);
     return () => clearTimeout(t);
-  }, [top?.key]);
+  }, [passing]);
   const toast = useToast();
   const answer = (id: string, order?: boolean) => post(`/calls/${id}/${order ? "accept" : "answer"}`).then(() => { if (order) toast("Sent to kitchen", "ok"); void q.refetch(); }, (e: Error) => toast(e.message, "err"));
   const value = {

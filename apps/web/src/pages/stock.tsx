@@ -16,11 +16,11 @@ export default function Stock() {
       <div className="row sp"><h1 style={{ fontSize: 24 }}>Stock</h1>{can("stock.edit") && <button className="btn primary" onClick={() => setAdding(true)}>+ Add stock item</button>}</div>
       {low.length > 0 && <div className="note warn"><strong>Low stock:</strong> {low.map((x) => `${x.name} (${x.qty} left)`).join(", ")}</div>}
       <div className="card">
-        <div className="tablewrap"><table>
+        <div className="tablewrap"><table className="stack">
           <thead><tr><th>Item</th><th className="num">In stock</th><th className="num">Alert at</th><th className="num">Cost each</th><th>Status</th><th /></tr></thead>
           <tbody>{s.data.map((x) => (
-            <tr key={x.id}><td><b>{x.name}</b></td><td className="num">{x.qty} {x.unit}</td><td className="num">{x.low_threshold}</td><td className="num">{rs(x.cost)}</td>
-              <td>{x.qty === 0 ? <Chip kind="red">Out of stock</Chip> : x.low ? <Chip kind="amber">Low</Chip> : <Chip kind="green">OK</Chip>}</td>
+            <tr key={x.id}><td><b>{x.name}</b></td><td data-label="In stock" className="num">{x.qty} {x.unit}</td><td data-label="Alert at" className="num">{x.low_threshold}</td><td data-label="Cost each" className="num">{rs(x.cost)}</td>
+              <td data-label="Status">{x.qty === 0 ? <Chip kind="red">Out of stock</Chip> : x.low ? <Chip kind="amber">Low</Chip> : <Chip kind="green">OK</Chip>}</td>
               <td className="right">{can("stock.edit") && <button className="btn sm" onClick={() => setAdj(x)}>Adjust</button>}</td></tr>))}</tbody>
         </table></div>
       </div>

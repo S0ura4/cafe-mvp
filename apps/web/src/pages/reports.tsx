@@ -34,13 +34,13 @@ export default function Reports() {
         <h2>{name}</h2>
         <p className="hint">{dLong(from)} to {dLong(to)} · {bs(from)} to {bs(to)} BS · {scope === "all" ? "all outlets" : me.outlets.find((o) => o.id === scope)?.name}</p>
         {!r.data ? <Loading /> : !r.data.rows.length ? <Empty>No data for these dates.</Empty> : (
-          <div className="tablewrap"><table>
+          <div className="tablewrap"><table className="stack">
             <thead><tr>{r.data.cols.map((c: any) => <th key={c.key} className={c.money || ["bills", "sold"].includes(c.key) ? "num" : ""}>{c.label}</th>)}</tr></thead>
             <tbody>{r.data.rows.map((row: any, i: number) => (
               <tr key={i}>{r.data.cols.map((c: any) => {
                 const v = row[c.key];
                 const isNum = c.money || ["bills", "sold"].includes(c.key);
-                return <td key={c.key} className={isNum ? "num" : ""} style={c.money && v < 0 ? { color: "var(--red)" } : undefined}>{c.money ? num(v ?? 0) : c.key === "method" ? METHOD[v] ?? v : c.key === "status" && /^Credit/.test(v) ? <Chip kind="red">{v}</Chip> : String(v ?? "").slice(0, c.key.includes("date") ? 10 : 200)}</td>;
+                return <td key={c.key} data-label={c.label} className={isNum ? "num" : ""} style={c.money && v < 0 ? { color: "var(--red)" } : undefined}>{c.money ? num(v ?? 0) : c.key === "method" ? METHOD[v] ?? v : c.key === "status" && /^Credit/.test(v) ? <Chip kind="red">{v}</Chip> : String(v ?? "").slice(0, c.key.includes("date") ? 10 : 200)}</td>;
               })}</tr>))}</tbody>
           </table></div>
         )}

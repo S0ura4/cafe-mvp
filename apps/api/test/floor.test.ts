@@ -261,3 +261,17 @@ describe("guest remarks", () => {
     expect((await save("https://g.page/r/abc/review")).status).toBe(200);
   });
 });
+
+describe("faster service", () => {
+  it("lets the kitchen mark a dish sold out, and waiters are then refused it", async () => {
+    const id = item("Veg kothey momo");
+    expect((await h.api("POST", `/menu/items/${id}/availability`, { available: false }, kitchen)).status).toBe(200);
+    expect((await h.api("GET", "/menu", undefined, waiter)).body.items.find((i: any) => i.id === id).available).toBe(false);
+    expect((await h.api("POST", `/menu/items/${id}/availability`, { available: true }, kitchen)).status).toBe(200);
+  });
+  it("offers what sells most as popular", async () => {
+    const menu = (await h.api("GET", "/menu", undefined, waiter)).body;
+    expect(menu.popular.length).toBeGreaterThan(0);
+    expect(menu.popular.length).toBeLessThanOrEqual(8);
+  });
+});

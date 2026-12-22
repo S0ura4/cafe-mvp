@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { post, useAct, useGet } from "../lib";
 import { Shell } from "../shell";
 import { useSession } from "../session";
-import { Icon, Loading } from "../ui";
+import { Icon, Loading, Modal } from "../ui";
 
 interface Ticket { id: string; status: "new" | "cooking" | "ready"; table: string; meta: string; age_min: number; late: boolean; color: string | null; lines: string[]; note: string | null }
 const COLS: { key: Ticket["status"]; name: string; action: string }[] = [
@@ -15,6 +15,7 @@ export default function Kitchen() {
   const [tab, setTab] = useState<Ticket["status"]>("new"); // phones show one column at a time
   const k = useGet<{ tickets: Ticket[]; open: number }>(`/kitchen?station=${station}`, { refetch: 10_000, keepPrevious: true });
   const switching = k.isPlaceholderData; // old station's tickets stay visible but dimmed until the new ones arrive
+  const [stock, setStock] = useState(false);
   const adv = useAct((id: string) => post(`/kitchen/tickets/${id}/advance`));
   const [now, setNow] = useState(new Date());
   useEffect(() => { const t = setInterval(() => setNow(new Date()), 30_000); return () => clearInterval(t); }, []);
@@ -27,6 +28,7 @@ export default function Kitchen() {
           <h1 className="stn">{station === "kitchen" ? "Kitchen" : "Bar"}</h1>
           <div className="m">{live ? "Live" : "Reconnecting…"} · {now.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })} · {k.data.open} open · {outlet.name}</div>
         </div>
+        <button className="btn sm" onClick={() => setStock(true)}>Sold out</button>
         <div className="tabs" role="tablist" aria-label="Station">{(["kitchen", "bar"] as const).map((s) => <button key={s} role="tab" aria-selected={station === s} className={`tab ${station === s ? "on" : ""}`} onClick={() => setStation(s)}>{s === "kitchen" ? "Kitchen" : "Bar"}</button>)}</div>
       </header>
       <div className="coltabs" role="tablist" aria-label="Ticket state">
@@ -56,7 +58,27 @@ export default function Kitchen() {
           );
         })}
       </div>
+      {stock && <SoldOut onClose={() => setStock(false)} />}
     </div>
     </Shell>
+  );
+}
+
+function SoldOut({ onClose }: { onClose: () => void }) {
+  const menu = useGet<{ items: { id: string; name: string; available: boolean }[] }>("/menu");
+  const [q, setQ] = useState("");
+  const set = useAct((i: { id: string; available: boolean }) => post(`/menu/items/${i.id}/availability`, { available: i.available }));
+  const items = (menu.data?.items ?? []).filter((i) => i.name.toLowerCase().includes(q.trim().toLowerCase())).sort((a, b) => Number(a.available) - Number(b.available) || a.name.localeCompare(b.name));
+  return (
+    <Modal title="Sold out" onClose={onClose}>
+      <p className="hint">A sold-out dish cannot be ordered by waiters or guests until you put it back.</p>
+      <input type="search" aria-label="Find a dish" placeholder="Find a dish" value={q} onChange={(e) => setQ(e.target.value)} />
+      {!menu.data ? <Loading /> : items.map((i) => (
+        <div key={i.id} className="row sp soldrow">
+          <span className={i.available ? "" : "muted"}>{i.name}</span>
+          <button className={`btn sm ${i.available ? "" : "primary"}`} disabled={set.isPending} onClick={() => set.mutate({ id: i.id, available: !i.available })}>{i.available ? "Mark sold out" : "Put back"}</button>
+        </div>
+      ))}
+    </Modal>
   );
 }

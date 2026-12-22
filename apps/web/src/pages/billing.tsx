@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ApiError, METHOD, num, parseRs, post, rs, useAct, useGet } from "../lib";
 import { useSession } from "../session";
+import { groupLines } from "@app/shared";
 import { Empty, Field, Loading, Modal, useToast } from "../ui";
 import { MoveMergeModal, SplitModal } from "../orderops";
 import { Page } from "../shell";
@@ -39,6 +40,7 @@ export default function Billing() {
         </aside>
         {order.data && order.data.status === "open"
           ? <BillView key={order.data.id} o={order.data} next={next.data?.number} hotel={outlet.hotel_enabled} can={can} onPaid={(invId) => nav(`/receipt/${invId}?auto=1`)} onGone={() => nav("/billing")} />
+          : cur && !order.data && !order.error ? <div className="billmain card"><Loading /></div>
           : <div className="billmain card"><Empty>{cur ? "This order is closed." : "Pick an open bill on the left."}</Empty></div>}
       </div>
     </Page>
@@ -93,7 +95,7 @@ function BillView({ o, next, hotel, can, onPaid, onGone }: { o: any; next?: stri
         {calc ? (
           <div className="tablewrap"><table>
             <thead><tr><th>Item</th><th className="num">Qty</th><th className="num">Rate</th><th className="num">Amount</th></tr></thead>
-            <tbody>{o.lines.map((l: any) => <tr key={l.id}><td>{l.name}{l.price_includes_tax && <span className="tiny muted"> (tax incl.)</span>}</td><td className="num">{l.qty}</td><td className="num">{num(l.unit_price)}</td><td className="num">{num(l.unit_price * l.qty)}</td></tr>)}</tbody>
+            <tbody>{groupLines<any>(o.lines, (l) => `${l.name}|${l.unit_price}|${l.price_includes_tax}`).map((l) => <tr key={l.id}><td>{l.name}{l.price_includes_tax && <span className="tiny muted"> (tax incl.)</span>}</td><td className="num">{l.qty}</td><td className="num">{num(l.unit_price)}</td><td className="num">{num(l.unit_price * l.qty)}</td></tr>)}</tbody>
           </table></div>
         ) : <Empty>No items on this order yet. <Link to={`/order/${o.id}`}>Add items</Link></Empty>}
         <div className="row">
@@ -116,12 +118,12 @@ function BillView({ o, next, hotel, can, onPaid, onGone }: { o: any; next?: stri
       </section>
 
       <section className="billside">
-        <div className="card col"><h2 style={{ fontSize: 15 }}>Buyer (optional)</h2>
+        <details className="card buyer"><summary>Buyer name or PAN (optional)</summary><div className="col">
           <Field label="Buyer PAN, for a business bill"><input inputMode="numeric" maxLength={9} placeholder="9 digits" value={pan} onChange={(e) => setPan(e.target.value.replace(/\D/g, ""))} /></Field>
           <Field label="Buyer name"><input placeholder="Name or company" value={buyer} onChange={(e) => setBuyer(e.target.value)} /></Field>
           {pan && pan.length !== 9 && <span className="tiny" style={{ color: "var(--red)" }}>PAN must be 9 digits</span>}
-        </div>
-        <div className="card col"><h2 style={{ fontSize: 15 }}>Payment</h2>
+        </div></details>
+        <div className="card col" id="payment"><h2 style={{ fontSize: 15 }}>Payment</h2>
           <div className="paygrid">
             {["fonepay", "cash", "card", "esewa_khalti", "credit"].map((m) => <button key={m} className={`paybtn ${mode === m && !splitPay ? "on" : ""}`} onClick={() => { setSplitPay(false); setMode(m); setConfirmed(false); }}>{METHOD[m].replace("Customer credit", "Customer credit")}</button>)}
             {hotel && <button className={`paybtn room ${mode === "room" && !splitPay ? "on" : ""}`} onClick={() => { setSplitPay(false); setMode("room"); }}>Charge to room</button>}
@@ -148,6 +150,14 @@ function BillView({ o, next, hotel, can, onPaid, onGone }: { o: any; next?: stri
           <p className="hint" style={{ fontSize: 12 }}>Reprints are marked "Copy of Original" with the print count, as the IRD requires.</p>
         </div>
       </section>
+
+      {calc && (
+        <div className="paybar noprint">
+          <div><span className="muted small">Total</span><b>{rs(total)}</b></div>
+          {ready ? <button className="btn primary lg" disabled={pay.isPending || toR.isPending || (!!pan && pan.length !== 9)} onClick={() => (toRoom ? toR.mutate(undefined) : pay.mutate(undefined))}>{toRoom ? "Charge to room" : "Confirm and print"}</button>
+            : <button className="btn primary lg" onClick={() => document.getElementById("payment")?.scrollIntoView({ behavior: "smooth" })}>Pay</button>}
+        </div>
+      )}
 
       {modal === "split" && <SplitModal o={o} onClose={() => setModal(null)} onDone={(nid) => nav(`/billing/${nid}`)} />}
       {modal === "discount" && <DiscountModal o={o} onClose={() => setModal(null)} />}

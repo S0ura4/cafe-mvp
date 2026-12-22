@@ -49,3 +49,14 @@ export const guestCategoryOf = (nationality: string): GuestCategory =>
 
 /** Void/cancel amount above which a manager PIN is needed (paisa). Configurable per outlet. */
 export const DEFAULT_VOID_LIMIT = 50_000;
+
+/** Two rounds of the same dish read as one line. Display only: stored lines and tax sums are untouched. */
+export function groupLines<T extends { qty: number }>(lines: T[], key: (l: T) => string): T[] {
+  const seen = new Map<string, T>();
+  for (const l of lines) {
+    const had = seen.get(key(l));
+    if (had) had.qty += l.qty;
+    else seen.set(key(l), { ...l });
+  }
+  return [...seen.values()];
+}

@@ -1,3 +1,4 @@
+import { groupLines } from "@app/shared";
 import { useEffect, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { dual, METHOD, num, parseRs, post, rs, useAct, useGet } from "../lib";
@@ -51,7 +52,7 @@ export default function Receipt() {
           </div>
           <div className="tablewrap mt"><table>
             <thead><tr><th>Description</th><th className="num">Qty</th><th className="num">Rate</th><th className="num">Amount</th></tr></thead>
-            <tbody>{i.lines.map((l: any) => <tr key={l.id}><td>{l.description}</td><td className="num">{l.qty}</td><td className="num">{num(l.unit_price)}</td><td className="num">{num(l.unit_price * l.qty)}</td></tr>)}</tbody>
+            <tbody>{groupLines<any>(i.lines, (l) => `${l.description}|${l.unit_price}`).map((l) => <tr key={l.id}><td>{l.description}</td><td className="num">{l.qty}</td><td className="num">{num(l.unit_price)}</td><td className="num">{num(l.unit_price * l.qty)}</td></tr>)}</tbody>
           </table></div>
           <dl className="totals" style={{ marginTop: 12 }}>
             <dt>Subtotal</dt><dd>{num(i.gross_total)}</dd>

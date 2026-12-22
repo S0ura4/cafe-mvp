@@ -1,3 +1,4 @@
+import { groupLines } from "@app/shared";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { uuidv7 } from "@app/shared";
@@ -31,7 +32,7 @@ export function bellRoutes(app: FastifyInstance, env: Env) {
       const bills = [];
       for (const o of open) {
         const full = await loadOrder(ctx, o.id);
-        if (full.calc) bills.push({ lines: full.lines.map((l: any) => ({ name: l.name, qty: l.qty, amount: l.qty * l.unit_price })), discount: full.calc.discountTotal, service: full.calc.serviceCharge, vat: full.calc.vat, total: full.calc.grandTotal });
+        if (full.calc) bills.push({ lines: groupLines<any>(full.lines, (l) => `${l.name}|${l.unit_price}`).map((l) => ({ name: l.name, qty: l.qty, amount: l.qty * l.unit_price })), discount: full.calc.discountTotal, service: full.calc.serviceCharge, vat: full.calc.vat, total: full.calc.grandTotal });
       }
       return { table: info.table_name, menu: info.menu_slug, phone: info.guest_phone, review: info.review_url, call, order, bills };
     });

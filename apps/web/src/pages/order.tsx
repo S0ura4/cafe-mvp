@@ -18,7 +18,7 @@ export default function Order() {
   const nav = useNavigate();
   const { me, outlet } = useSession();
   const order = useGet<any>(`/orders/${id}`);
-  const menu = useGet<{ categories: { id: string; name: string }[]; items: Item[] }>("/menu");
+  const menu = useGet<{ popular: string[]; categories: { id: string; name: string }[]; items: Item[] }>("/menu");
   const [cat, setCat] = useState<string | null>(null);
   const [q, setQ] = useState("");
   const [cart, setCart] = useState<Cart[]>([]);
@@ -34,11 +34,14 @@ export default function Order() {
     { onDone: (r: any) => { toast(r.toPrepare ? "Sent to be prepared" : "Added to the bill", "ok"); setCart([]); setNote(""); nav(home); } });
 
   const o = order.data;
-  const cats = menu.data?.categories ?? [];
+  const popular = menu.data?.popular ?? [];
+  const cats = [...(popular.length ? [{ id: "popular", name: "Popular" }] : []), ...(menu.data?.categories ?? [])];
   const items = useMemo(() => {
     const all = menu.data?.items ?? [];
     if (q.trim()) return all.filter((i) => i.name.toLowerCase().includes(q.trim().toLowerCase()));
-    return all.filter((i) => i.category_id === (cat ?? cats[0]?.id));
+    const open = cat ?? cats[0]?.id;
+    if (open === "popular") return popular.flatMap((id) => all.filter((i) => i.id === id));
+    return all.filter((i) => i.category_id === open);
   }, [menu.data, q, cat, cats]);
   if (!o || !menu.data) return <Shell title="Order"><Loading /></Shell>;
   // one predictable way back, never browser history (which could be anywhere)
@@ -52,6 +55,19 @@ export default function Order() {
     setCart((c) => (c.some((x) => x.key === key) ? c.map((x) => (x.key === key ? { ...x, qty: x.qty + 1 } : x)) : [...c, { key, item, optionIds, label: opts.length ? `${item.name} (${opts.map((x) => x.name).join(", ")})` : item.name, price, qty: 1 }]));
   };
   const dec = (itemId: string) => setCart((c) => { const i = [...c].reverse().findIndex((x) => x.item.id === itemId); if (i < 0) return c; const idx = c.length - 1 - i; return c.map((x, j) => (j === idx ? { ...x, qty: x.qty - 1 } : x)).filter((x) => x.qty > 0); });
+  // the last round is everything sent in one go; sold-out dishes are left off and named
+  const newest = o.lines.reduce((m: string, l: any) => (l.created_at > m ? l.created_at : m), "");
+  const lastRound: any[] = o.lines.filter((l: any) => l.created_at === newest);
+  const repeat = () => {
+    const skipped: string[] = [];
+    for (const l of lastRound) {
+      const item = menu.data!.items.find((i) => i.id === l.menu_item_id);
+      if (!item || !item.available || (item.stock_qty !== null && item.stock_qty < l.qty)) { skipped.push(l.name); continue; }
+      const ids = item.options.filter((x) => (l.options ?? []).includes(x.name)).map((x) => x.id);
+      for (let n = 0; n < l.qty; n++) add(item, ids);
+    }
+    if (skipped.length) toast(`Not available now: ${skipped.join(", ")}`, "err");
+  };
   const count = cart.reduce((a, c) => a + c.qty, 0);
   const sub = cart.reduce((a, c) => a + c.qty * c.price, 0);
   const sent = o.lines.length;
@@ -118,6 +134,7 @@ export default function Order() {
             <span className="muted small">Subtotal (before {outlet.service_charge_bp / 100}% service{outlet.vat_bp ? ` + ${outlet.vat_bp / 100}% VAT` : ""})</span>
             <span style={{ fontFamily: "var(--head)", fontSize: 22, fontWeight: 700 }}>{rs(sub)}</span>
           </div>
+          {!count && lastRound.length > 0 && <button className="btn repeat" onClick={repeat}>Repeat last round: {lastRound.map((l) => `${l.qty} × ${l.name}`).join(", ")}</button>}
           <div className="row" style={{ flexWrap: "nowrap" }}>
             <button className="btn" style={{ flex: 1, height: 52, borderRadius: 14 }} onClick={() => setNoteOpen(true)}>{Icon.note}Note</button>
             <button className="btn primary" style={{ flex: 2, height: 52, borderRadius: 14, fontSize: 16 }} disabled={!count || send.isPending} onClick={() => send.mutate(undefined)}>{send.isPending ? "Sending…" : <>{Icon.send}{noPrep ? "Add to bill" : "Send order"}</>}</button>

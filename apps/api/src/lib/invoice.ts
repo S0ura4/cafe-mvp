@@ -1,3 +1,4 @@
+import { groupLines } from "@app/shared";
 import { calculateBill, formatNpr, type BillInput, type BillResult } from "@app/billing";
 import { adToBs, fiscalYearLabel, formatBs } from "@app/calendar";
 import { uuidv7 } from "@app/shared";
@@ -118,7 +119,7 @@ export function receiptText(inv: any, tenant: any, outletName: string, isCopy: b
   if (inv.buyer_name) out.push(two("Buyer:", inv.buyer_name));
   if (inv.buyer_pan) out.push(two("Buyer PAN:", inv.buyer_pan));
   out.push(line);
-  for (const l of inv.lines) {
+  for (const l of groupLines<any>(inv.lines, (x) => `${x.description}|${x.unit_price}`)) {
     out.push(`${l.qty} x ${l.description}`.slice(0, width));
     out.push(two(`   @ ${formatNpr(l.unit_price)}`, formatNpr(l.qty * l.unit_price)));
   }

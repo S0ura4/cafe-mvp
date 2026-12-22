@@ -39,9 +39,9 @@ export function Loading() { return <div className="empty">Loading…</div>; }
 export function Table<R extends Record<string, any>>({ cols, rows, empty = "Nothing here yet" }: { cols: { key: string; label: string; num?: boolean; render?: (r: R) => ReactNode }[]; rows: R[]; empty?: string }) {
   if (!rows.length) return <Empty>{empty}</Empty>;
   return (
-    <div className="tablewrap"><table>
+    <div className="tablewrap"><table className="stack">
       <thead><tr>{cols.map((c) => <th key={c.key} className={c.num ? "num" : ""}>{c.label}</th>)}</tr></thead>
-      <tbody>{rows.map((r, i) => <tr key={r.id ?? i}>{cols.map((c) => <td key={c.key} className={c.num ? "num" : ""}>{c.render ? c.render(r) : r[c.key]}</td>)}</tr>)}</tbody>
+      <tbody>{rows.map((r, i) => <tr key={r.id ?? i}>{cols.map((c) => <td key={c.key} data-label={c.label} className={c.num ? "num" : ""}>{c.render ? c.render(r) : r[c.key]}</td>)}</tr>)}</tbody>
     </table></div>
   );
 }

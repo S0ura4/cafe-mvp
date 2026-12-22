@@ -49,7 +49,8 @@ export function cafeRoutes(app: FastifyInstance, env: Env) {
     const cats = (await ctx.db.query("SELECT * FROM menu_categories WHERE outlet_id=$1 ORDER BY sort, name", [ctx.outlet.id])).rows;
     const items = (await ctx.db.query(`SELECT m.*, s.qty AS stock_qty FROM menu_items m LEFT JOIN stock_items s ON s.id=m.stock_item_id WHERE m.outlet_id=$1 AND m.active ORDER BY m.sort, m.name`, [ctx.outlet.id])).rows;
     const opts = (await ctx.db.query("SELECT o.* FROM menu_options o JOIN menu_items m ON m.id=o.item_id WHERE m.outlet_id=$1 ORDER BY o.kind, o.price_delta", [ctx.outlet.id])).rows;
-    return { categories: cats, items: items.map((i: any) => ({ ...i, options: opts.filter((o: any) => o.item_id === i.id) })) };
+    const popular = (await ctx.db.query(`SELECT l.menu_item_id AS id FROM order_lines l JOIN orders o ON o.id=l.order_id WHERE o.outlet_id=$1 AND l.status='sent' AND l.menu_item_id IS NOT NULL AND l.created_at > now() - interval '30 days' GROUP BY 1 ORDER BY sum(l.qty) DESC LIMIT 8`, [ctx.outlet.id])).rows.map((r: any) => r.id as string);
+    return { popular, categories: cats, items: items.map((i: any) => ({ ...i, options: opts.filter((o: any) => o.item_id === i.id) })) };
   });
   route("post", "/menu/categories", { ...M, perm: "menu.edit" }, async (ctx, req) => {
     const b = z.object({ name: z.string().min(1) }).parse(req.body);
@@ -104,10 +105,11 @@ export function cafeRoutes(app: FastifyInstance, env: Env) {
     await audit(ctx, "menu.item_updated", "menu_item", id, before, { name: b.name, price: b.price });
     ctx.emit("menu");
   });
-  route("post", "/menu/items/:id/availability", { ...M, perm: ["menu.edit", "order.create"] }, async (ctx, req) => {
+  route("post", "/menu/items/:id/availability", { ...M, perm: ["menu.edit", "order.create", "kitchen.view"] }, async (ctx, req) => {
     const id = (req.params as { id: string }).id;
     const { available } = z.object({ available: z.boolean() }).parse(req.body);
-    await ctx.db.query("UPDATE menu_items SET available=$1 WHERE id=$2", [available, id]);
+    const r = await ctx.db.query("UPDATE menu_items SET available=$1 WHERE id=$2 AND outlet_id=$3", [available, id, ctx.outlet.id]);
+    if (!r.rowCount) throw notFound("Item not found");
     await audit(ctx, available ? "menu.item_available" : "menu.item_unavailable", "menu_item", id, null, { available });
     ctx.emit("menu");
   });

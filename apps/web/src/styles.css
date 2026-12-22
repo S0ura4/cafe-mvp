@@ -355,3 +355,19 @@ a.btn.linkish{display:inline-grid;place-items:center;text-decoration:none;color:
 .alert .aclear{flex:1 0 100%;border:0;border-top:1px solid var(--line);border-radius:0;background:none;color:var(--ink);min-height:36px;padding:0}
 .qrcard .btn{background:#fff;color:#16181B;border-color:#C9C9C9}
 .callrow .grow{min-width:65%}
+
+/* ---------- faster service ---------- */
+.phone footer .repeat{width:100%;height:auto;min-height:44px;padding-block:8px;white-space:normal;text-align:left}
+.soldrow{border-bottom:1px solid var(--line);padding:6px 0;flex-wrap:nowrap}
+.soldrow .btn{height:44px;flex:none}
+.buyer summary{cursor:pointer;font-weight:700;font-size:15px;min-height:28px}
+.buyer[open] summary{margin-bottom:10px}
+.paybar{display:none}
+@media (max-width:900px){
+  .paybar{display:flex;align-items:center;justify-content:space-between;gap:12px;position:fixed;left:0;right:0;bottom:0;z-index:19;padding:8px 16px;background:var(--card);border-top:1px solid var(--line)}
+  body:has(.tabbar) .paybar{bottom:calc(60px + env(safe-area-inset-bottom))}
+  .paybar div{display:flex;flex-direction:column}
+  .paybar b{font-family:var(--head);font-size:20px}
+  .bill-layout{padding-bottom:84px}
+}
+.modal>input[type=search]{flex:none;min-height:44px}

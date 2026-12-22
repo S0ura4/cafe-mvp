@@ -14,10 +14,10 @@ export default function Staff() {
   return (
     <Page>
       <div className="row sp"><h1 style={{ fontSize: 24 }}>Staff</h1><button className="btn primary" onClick={() => setEdit({})}>+ Add staff</button></div>
-      <div className="card"><div className="tablewrap"><table>
+      <div className="card"><div className="tablewrap"><table className="stack">
         <thead><tr><th>Name</th><th>Role</th><th>Outlet</th><th>Phone</th><th>Status</th><th /></tr></thead>
         <tbody>{list.data.map((u) => (
-          <tr key={u.id}><td><b>{u.name}</b></td><td>{ROLE[u.role]}</td><td>{u.outlet_name ?? "All outlets"}</td><td>{u.phone}</td><td>{u.active ? <Chip kind="green">Active</Chip> : <Chip kind="gray">Disabled</Chip>}</td>
+          <tr key={u.id}><td><b>{u.name}</b></td><td data-label="Role">{ROLE[u.role]}</td><td data-label="Outlet">{u.outlet_name ?? "All outlets"}</td><td data-label="Phone">{u.phone}</td><td data-label="Status">{u.active ? <Chip kind="green">Active</Chip> : <Chip kind="gray">Disabled</Chip>}</td>
             <td className="right nowrap"><button className="btn sm" onClick={() => setEdit(u)}>Edit / reset PIN</button> {u.id !== me.user.id && <button className="btn sm" onClick={() => toggle.mutate(u)}>{u.active ? "Disable" : "Enable"}</button>}</td></tr>))}</tbody>
       </table></div></div>
       <p className="hint">Staff log in on shared phones and tablets by choosing their name and typing a PIN. Disabled staff keep their history but cannot log in.</p>
