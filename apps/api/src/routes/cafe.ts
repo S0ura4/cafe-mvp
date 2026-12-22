@@ -3,6 +3,7 @@ import { z } from "zod";
 import { uuidv7 } from "@app/shared";
 import { checkPin } from "../auth.js";
 import { audit, bad, HttpError, makeRouter, notFound, type Ctx, type Env } from "../framework.js";
+import { delayLevel } from "../lib/delay.js";
 import { computeBill, issueInvoice, tenantInfo, type BillLine } from "../lib/invoice.js";
 
 const pad = (n: number, w: number) => String(n).padStart(w, "0");
@@ -66,7 +67,7 @@ export function cafeRoutes(app: FastifyInstance, env: Env) {
   });
   const itemSchema = z.object({
     categoryId: z.string().uuid(), name: z.string().min(1), note: z.string().nullable().optional(), price: z.number().int().min(0),
-    priceIncludesTax: z.boolean().default(false), station: z.enum(["kitchen", "bar"]).default("kitchen"),
+    priceIncludesTax: z.boolean().default(false), station: z.enum(["kitchen", "bar", "direct"]).default("kitchen"),
     vatable: z.boolean().default(true), serviceChargeable: z.boolean().default(true), stockItemId: z.string().uuid().nullable().optional(),
     options: z.array(z.object({ kind: z.enum(["variant", "addon"]), name: z.string().min(1), priceDelta: z.number().int() })).default([]),
   });
@@ -122,7 +123,7 @@ export function cafeRoutes(app: FastifyInstance, env: Env) {
       let cid = cats.get(cat.toLowerCase());
       if (!cid) { cid = uuidv7(); await ctx.db.query("INSERT INTO menu_categories (id,tenant_id,outlet_id,name,sort) VALUES ($1,$2,$3,$4,$5)", [cid, ctx.tenantId, ctx.outlet.id, cat, cats.size + 1]); cats.set(cat.toLowerCase(), cid); }
       await ctx.db.query("INSERT INTO menu_items (id,tenant_id,outlet_id,category_id,name,note,price,station) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)",
-        [uuidv7(), ctx.tenantId, ctx.outlet.id, cid, name, note || null, Math.round(rupees * 100), station === "bar" ? "bar" : "kitchen"]);
+        [uuidv7(), ctx.tenantId, ctx.outlet.id, cid, name, note || null, Math.round(rupees * 100), station === "bar" || station === "direct" ? station : "kitchen"]);
       n++;
     }
     await audit(ctx, "menu.imported", "menu", null, null, { imported: n, errors: errors.length });
@@ -137,14 +138,24 @@ export function cafeRoutes(app: FastifyInstance, env: Env) {
         o.id AS order_id, o.order_no, o.bill_requested, o.guests, o.opened_at, u.name AS waiter_name,
         (extract(epoch FROM (now() - o.opened_at)) / 60)::int AS minutes
       FROM cafe_tables t LEFT JOIN orders o ON o.table_id=t.id AND o.status='open' LEFT JOIN users u ON u.id=o.waiter_id
-      WHERE t.outlet_id=$1 ORDER BY t.name`, [ctx.outlet.id])).rows;
-    const out = [] as any[];
+      WHERE t.outlet_id=$1 ORDER BY t.name, o.opened_at`, [ctx.outlet.id])).rows;
+    const out = new Map<string, any>();
     for (const t of tables) {
-      let total = 0;
-      if (t.order_id) { const o = await loadOrder(ctx, t.order_id); total = o.calc?.grandTotal ?? 0; }
-      out.push({ ...t, status: !t.order_id ? "free" : t.bill_requested ? "bill_printed" : "occupied", total });
+      let card = out.get(t.id);
+      if (!card) out.set(t.id, (card = { ...t, status: "free", total: 0, orders: [] }));
+      if (!t.order_id) continue;
+      const total = (await loadOrder(ctx, t.order_id)).calc?.grandTotal ?? 0;
+      card.orders.push({ id: t.order_id, order_no: t.order_no, total, guests: t.guests });
+      card.total += total;
+      card.status = t.bill_requested || card.status === "bill_printed" ? "bill_printed" : "occupied";
     }
-    return { areas, tables: out };
+    return { areas, tables: [...out.values()] };
+  });
+  const color = z.string().regex(/^#[0-9a-fA-F]{6}$/).nullable();
+  route("put", "/floor/areas/:id", { ...M, perm: "tables.manage" }, async (ctx, req) => {
+    const b = z.object({ color }).parse(req.body);
+    await ctx.db.query("UPDATE areas SET color=$1 WHERE id=$2 AND outlet_id=$3", [b.color, (req.params as { id: string }).id, ctx.outlet.id]);
+    ctx.emit("tables"); ctx.emit("kitchen");
   });
   route("post", "/floor/areas", { ...M, perm: "tables.manage" }, async (ctx, req) => {
     const b = z.object({ name: z.string().min(1) }).parse(req.body);
@@ -229,7 +240,7 @@ export function cafeRoutes(app: FastifyInstance, env: Env) {
       made.push({ station: item.station, name, qty: l.qty, note: l.note });
     }
     const tableName = order.table_id ? (await ctx.db.query("SELECT name FROM cafe_tables WHERE id=$1", [order.table_id])).rows[0].name : order.kind;
-    for (const station of [...new Set(made.map((m) => m.station))]) {
+    for (const station of [...new Set(made.map((m) => m.station))].filter((s) => s !== "direct")) {
       const kot = (await ctx.db.query("SELECT next_series_number($1,$2,$3,'kot') AS n", [ctx.tenantId, ctx.outlet.id, ctx.outlet.business_date])).rows[0].n;
       const tid = uuidv7();
       const mine = made.filter((m) => m.station === station);
@@ -241,7 +252,7 @@ export function cafeRoutes(app: FastifyInstance, env: Env) {
     }
     await audit(ctx, "order.sent_to_kitchen", "order", id, null, { items: made.length });
     ctx.emit("orders"); ctx.emit("kitchen"); ctx.emit("tables"); ctx.emit("stock");
-    return { ok: true, sent: made.length };
+    return { ok: true, sent: made.length, toPrepare: made.filter((m) => m.station !== "direct").length };
   });
 
   route("post", "/orders/:id/lines/:lineId/cancel", { ...M, perm: ["order.void", "order.create"] }, async (ctx, req) => {
@@ -288,35 +299,72 @@ export function cafeRoutes(app: FastifyInstance, env: Env) {
     ctx.emit("orders"); ctx.emit("tables"); ctx.emit("kitchen");
   });
 
+  async function mergeInto(ctx: Ctx, fromId: string, intoId: string) {
+    if (fromId === intoId) throw bad("Pick a different order");
+    const a = (await ctx.db.query("SELECT * FROM orders WHERE id=$1 AND outlet_id=$2 FOR UPDATE", [fromId, ctx.outlet.id])).rows[0];
+    const b = (await ctx.db.query("SELECT * FROM orders WHERE id=$1 AND outlet_id=$2 FOR UPDATE", [intoId, ctx.outlet.id])).rows[0];
+    if (!a || !b || a.status !== "open" || b.status !== "open") throw bad("Both orders must be open");
+    await ctx.db.query("UPDATE order_lines SET order_id=$1 WHERE order_id=$2", [intoId, fromId]);
+    await ctx.db.query("UPDATE kitchen_tickets SET order_id=$1 WHERE order_id=$2", [intoId, fromId]);
+    await ctx.db.query("UPDATE orders SET guests = guests + $1, bill_requested = false WHERE id=$2", [a.guests, intoId]);
+    await ctx.db.query("UPDATE orders SET status='cancelled', closed_at=now(), note='Merged into ' || $1::text WHERE id=$2", [b.order_no, fromId]);
+    await audit(ctx, "order.merged", "order", fromId, { from: a.order_no }, { into: b.order_no });
+  }
+  const floorChanged = (ctx: Ctx) => { ctx.emit("orders"); ctx.emit("tables"); ctx.emit("kitchen"); };
+
   route("post", "/orders/:id/merge", { ...M, perm: ["order.create", "bill.pay"] }, async (ctx, req) => {
-    const id = (req.params as { id: string }).id;
     const { intoOrderId } = z.object({ intoOrderId: z.string().uuid() }).parse(req.body);
-    if (id === intoOrderId) throw bad("Pick a different order");
-    const a = (await ctx.db.query("SELECT * FROM orders WHERE id=$1 FOR UPDATE", [id])).rows[0];
-    const b2 = (await ctx.db.query("SELECT * FROM orders WHERE id=$1 FOR UPDATE", [intoOrderId])).rows[0];
-    if (!a || !b2 || a.status !== "open" || b2.status !== "open") throw bad("Both orders must be open");
-    await ctx.db.query("UPDATE order_lines SET order_id=$1 WHERE order_id=$2", [intoOrderId, id]);
-    await ctx.db.query("UPDATE kitchen_tickets SET order_id=$1 WHERE order_id=$2", [intoOrderId, id]);
-    await ctx.db.query("UPDATE orders SET guests = guests + $1 WHERE id=$2", [a.guests, intoOrderId]);
-    await ctx.db.query("UPDATE orders SET status='cancelled', closed_at=now(), note='Merged into ' || $1::text WHERE id=$2", [b2.order_no, id]);
-    await audit(ctx, "order.merged", "order", id, { from: a.order_no }, { into: b2.order_no });
-    ctx.emit("orders"); ctx.emit("tables"); ctx.emit("kitchen");
+    await mergeInto(ctx, (req.params as { id: string }).id, intoOrderId);
+    floorChanged(ctx);
+  });
+
+  // several tables at once, all or nothing: the whole request is one transaction
+  route("post", "/orders/:id/absorb", { ...M, perm: ["order.create", "bill.pay"] }, async (ctx, req) => {
+    const id = (req.params as { id: string }).id;
+    const { orderIds } = z.object({ orderIds: z.array(z.string().uuid()).min(1).max(20) }).parse(req.body);
+    for (const from of new Set(orderIds)) await mergeInto(ctx, from, id);
+    floorChanged(ctx);
   });
 
   route("post", "/orders/:id/split", { ...M, perm: ["order.create", "bill.pay"] }, async (ctx, req) => {
     const id = (req.params as { id: string }).id;
-    const { lineIds } = z.object({ lineIds: z.array(z.string().uuid()).min(1) }).parse(req.body);
-    const o = (await ctx.db.query("SELECT * FROM orders WHERE id=$1 AND status='open' FOR UPDATE", [id])).rows[0];
+    const b = z.object({
+      items: z.array(z.object({ lineId: z.string().uuid(), qty: z.number().int().min(1) })).min(1).optional(),
+      lineIds: z.array(z.string().uuid()).min(1).optional(),
+      tableId: z.string().uuid().optional(),
+    }).parse(req.body);
+    const o = (await ctx.db.query("SELECT * FROM orders WHERE id=$1 AND outlet_id=$2 AND status='open' FOR UPDATE", [id, ctx.outlet.id])).rows[0];
     if (!o) throw notFound();
     const all = await activeLines(ctx, id);
-    if (lineIds.length >= all.length) throw bad("Leave at least one item on the original bill");
+    const items = b.items ?? (b.lineIds ?? []).map((lineId) => ({ lineId, qty: all.find((l: any) => l.id === lineId)?.qty ?? 0 }));
+    if (!items.length) throw bad("Pick the items to move");
+    if (new Set(items.map((i) => i.lineId)).size !== items.length) throw bad("Each item can be listed once");
+    for (const i of items) {
+      const l = all.find((x: any) => x.id === i.lineId);
+      if (!l || i.qty < 1 || i.qty > l.qty) throw bad("Those items have changed. Please pick again.");
+    }
+    if (items.reduce((s, i) => s + i.qty, 0) >= all.reduce((s: number, l: any) => s + l.qty, 0)) throw bad("Leave at least one item on the original bill");
+    const tableId = b.tableId ?? o.table_id;
+    if (b.tableId && (await ctx.db.query("SELECT 1 FROM orders WHERE table_id=$1 AND status='open' AND id<>$2", [b.tableId, id])).rowCount) throw bad("That table is busy");
+    if (b.tableId && !(await ctx.db.query("SELECT 1 FROM cafe_tables WHERE id=$1 AND outlet_id=$2", [b.tableId, ctx.outlet.id])).rowCount) throw notFound("Table not found");
     const n = (await ctx.db.query("SELECT next_series_number($1,$2,$3,'order') AS n", [ctx.tenantId, ctx.outlet.id, ctx.outlet.business_date])).rows[0].n;
     const nid = uuidv7();
     await ctx.db.query(`INSERT INTO orders (id,tenant_id,outlet_id,order_no,kind,table_id,guests,waiter_id,customer_id,note,business_date)
-      SELECT $1,tenant_id,outlet_id,$2,kind,table_id,1,waiter_id,customer_id,'Split from ' || order_no,business_date FROM orders WHERE id=$3`, [nid, `A-${pad(n, 4)}`, id]);
-    await ctx.db.query("UPDATE order_lines SET order_id=$1 WHERE id = ANY($2) AND order_id=$3", [nid, lineIds, id]);
-    await audit(ctx, "order.split", "order", id, null, { newOrder: nid, lines: lineIds.length });
-    ctx.emit("orders"); ctx.emit("tables");
+      SELECT $1,tenant_id,outlet_id,$2,$4,$5,1,waiter_id,customer_id,'Split from ' || order_no,business_date FROM orders WHERE id=$3`,
+      [nid, `A-${pad(n, 4)}`, id, b.tableId ? "dine_in" : o.kind, tableId]);
+    for (const i of items) {
+      const l = all.find((x: any) => x.id === i.lineId)!;
+      if (i.qty === l.qty) { await ctx.db.query("UPDATE order_lines SET order_id=$1 WHERE id=$2", [nid, l.id]); continue; }
+      await ctx.db.query("UPDATE order_lines SET qty = qty - $1 WHERE id=$2", [i.qty, l.id]);
+      await ctx.db.query(`INSERT INTO order_lines (id,tenant_id,order_id,menu_item_id,name,qty,unit_price,price_includes_tax,vatable,service_chargeable,station,options,note,status,ticket_id,created_at)
+        SELECT $1,tenant_id,$2,menu_item_id,name,$3,unit_price,price_includes_tax,vatable,service_chargeable,station,options,note,status,ticket_id,created_at FROM order_lines WHERE id=$4`, [uuidv7(), nid, i.qty, l.id]);
+    }
+    // a ticket whose food all moved should show the new table in the kitchen
+    await ctx.db.query(`UPDATE kitchen_tickets k SET order_id=$1 WHERE k.order_id=$2
+      AND NOT EXISTS (SELECT 1 FROM order_lines l WHERE l.ticket_id=k.id AND l.order_id=$2)`, [nid, id]);
+    await loadOrder(ctx, id); // rejects (and rolls back) if a flat discount is now bigger than the bill
+    await audit(ctx, "order.split", "order", id, null, { newOrder: nid, items: items.length });
+    floorChanged(ctx);
     return { id: nid };
   });
 
@@ -344,7 +392,7 @@ export function cafeRoutes(app: FastifyInstance, env: Env) {
   // ---------------- kitchen ----------------
   route("get", "/kitchen", { ...M, perm: "kitchen.view" }, async (ctx, req) => {
     const station = (req.query as { station?: string }).station === "bar" ? "bar" : "kitchen";
-    const tickets = (await ctx.db.query(`SELECT k.*, o.order_no, o.kind, o.reservation_id, t.name AS table_name, a.name AS area_name, u.name AS waiter_name,
+    const tickets = (await ctx.db.query(`SELECT k.*, o.order_no, o.kind, o.reservation_id, t.name AS table_name, a.name AS area_name, a.color AS area_color, u.name AS waiter_name,
         (extract(epoch FROM (now() - k.created_at)) / 60)::int AS age_min
       FROM kitchen_tickets k JOIN orders o ON o.id=k.order_id LEFT JOIN cafe_tables t ON t.id=o.table_id LEFT JOIN areas a ON a.id=t.area_id LEFT JOIN users u ON u.id=o.waiter_id
       WHERE k.outlet_id=$1 AND k.station=$2 AND k.status <> 'served' ORDER BY k.created_at`, [ctx.outlet.id, station])).rows;
@@ -354,7 +402,7 @@ export function cafeRoutes(app: FastifyInstance, env: Env) {
       if (!lines.length) continue;
       let room: string | null = null;
       if (k.kind === "room_service" && k.reservation_id) room = (await ctx.db.query("SELECT r.number FROM reservations v JOIN rooms r ON r.id=v.room_id WHERE v.id=$1", [k.reservation_id])).rows[0]?.number ?? null;
-      out.push({ id: k.id, status: k.status, kot_no: k.kot_no, note: k.note, age_min: k.age_min, late: k.status !== "ready" && k.age_min >= 12,
+      out.push({ id: k.id, status: k.status, kot_no: k.kot_no, note: k.note, age_min: k.age_min, late: k.status !== "ready" && k.age_min >= ctx.outlet.late_after_min, color: k.area_color,
         table: k.table_name ?? (k.kind === "takeaway" ? "Takeaway" : k.kind === "phone" ? "Phone order" : room ? `Room ${room}` : "Room service"),
         meta: [k.area_name ?? (k.kind === "phone" ? "Phone order" : k.kind === "takeaway" ? "Counter" : "Room service"), k.waiter_name, `KOT ${pad(k.kot_no, 4)}`].filter(Boolean).join(" · "),
         lines: lines.map((l: any) => `${l.qty} × ${l.name}`) });
@@ -371,6 +419,21 @@ export function cafeRoutes(app: FastifyInstance, env: Env) {
       ready_at = CASE WHEN $1::text='ready' THEN now() ELSE ready_at END, served_at = CASE WHEN $1::text='served' THEN now() ELSE served_at END WHERE id=$2`, [next, id]);
     ctx.emit("kitchen"); ctx.emit("orders");
     return { status: next };
+  });
+
+  // Everything still in progress, for the pop-ups. The client remembers what it has already announced.
+  route("get", "/alerts", { ...M, perm: ["kitchen.view", "order.create", "bill.pay"] }, async (ctx) => {
+    const rows = (await ctx.db.query(`SELECT k.id, k.status, k.station, k.order_id, o.waiter_id, o.kind, o.order_no, t.name AS table_name,
+        (extract(epoch FROM (now() - k.created_at)) / 60)::int AS age_min,
+        (extract(epoch FROM (now() - k.ready_at)) / 60)::int AS ready_min,
+        (SELECT string_agg(l.qty || ' × ' || l.name, ', ' ORDER BY l.created_at) FROM order_lines l WHERE l.ticket_id=k.id AND l.status='sent') AS items
+      FROM kitchen_tickets k JOIN orders o ON o.id=k.order_id LEFT JOIN cafe_tables t ON t.id=o.table_id
+      WHERE k.outlet_id=$1 AND k.status <> 'served' AND k.business_date=$2 ORDER BY k.created_at`, [ctx.outlet.id, ctx.outlet.business_date])).rows;
+    return rows.filter((r: any) => r.items).map((r: any) => ({
+      id: r.id, status: r.status, station: r.station, orderId: r.order_id, mine: r.waiter_id === ctx.userId,
+      table: r.table_name ?? `${r.kind === "takeaway" ? "Takeaway" : r.kind === "phone" ? "Phone" : "Room"} ${r.order_no}`,
+      items: r.items, ageMin: r.age_min, level: delayLevel(r.status, r.age_min, r.ready_min, ctx.outlet.late_after_min),
+    }));
   });
 
   // ---------------- stock ----------------

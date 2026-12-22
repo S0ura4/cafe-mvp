@@ -34,9 +34,12 @@ export async function api<T = any>(path: string, opts: { method?: string; body?:
 
 export const qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 5_000, refetchOnWindowFocus: true } } });
 
+/** Screens people act on also poll, in case a live update is ever missed. */
+const LIVE = /^\/(floor|orders|kitchen|alerts|billing\/next)/;
+
 /** GET with caching. Re-fetches when the outlet changes and when the server says something changed. */
 export function useGet<T = any>(path: string | null, opts: { enabled?: boolean; refetch?: number; outlet?: string; keepPrevious?: boolean } = {}) {
-  return useQuery<T>({ queryKey: [path, opts.outlet ?? store.outlet], queryFn: () => api<T>(path!, { outlet: opts.outlet }), enabled: !!path && opts.enabled !== false, refetchInterval: opts.refetch, placeholderData: opts.keepPrevious ? keepPreviousData : undefined });
+  return useQuery<T>({ queryKey: [path, opts.outlet ?? store.outlet], queryFn: () => api<T>(path!, { outlet: opts.outlet }), enabled: !!path && opts.enabled !== false, refetchInterval: opts.refetch ?? (path && LIVE.test(path) ? 15_000 : false), placeholderData: opts.keepPrevious ? keepPreviousData : undefined });
 }
 
 /** Mutation that shows errors as a toast and refreshes data afterwards. */

@@ -14,7 +14,7 @@ export default function Customers() {
       <div className="row sp"><h1 style={{ fontSize: 24 }}>Customers</h1><div className="row"><input style={{ maxWidth: 280 }} placeholder="Search name, phone or PAN" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search customers" /><button className="btn primary" onClick={() => setAdd(true)}>+ New customer</button></div></div>
       <div className="card">
         <Table rows={list.data ?? []} empty={list.isLoading ? "Loading…" : "No customers yet"} cols={[
-          { key: "name", label: "Name", render: (r) => <button className="btn sm" style={{ border: 0, background: "none", color: "var(--teal)", fontWeight: 700, padding: 0 }} onClick={() => setView(r.id)}>{r.name}</button> },
+          { key: "name", label: "Name", render: (r) => <button className="btn sm" style={{ border: 0, background: "none", color: "var(--teal-ink)", fontWeight: 700, padding: 0 }} onClick={() => setView(r.id)}>{r.name}</button> },
           { key: "phone", label: "Phone" }, { key: "pan", label: "PAN" },
           { key: "credit_balance", label: "Owes us", num: true, render: (r) => (r.credit_balance > 0 ? <b style={{ color: "var(--amber-ink)" }}>{rs(r.credit_balance)}</b> : "—") }]} />
       </div>

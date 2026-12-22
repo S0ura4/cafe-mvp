@@ -3,90 +3,136 @@ import { useNavigate } from "react-router-dom";
 import { post, rs, useAct, useGet } from "../lib";
 import { Shell } from "../shell";
 import { useSession } from "../session";
-import { Chip, Field, Loading, Modal } from "../ui";
+import { ACCENTS } from "../theme";
+import { Field, Icon, Loading, Modal } from "../ui";
 
-interface Tbl { id: string; name: string; seats: number; area_id: string; status: "free" | "occupied" | "bill_printed"; order_id: string | null; total: number; waiter_name: string | null; guests: number | null; minutes: number | null }
+interface Bill { id: string; order_no: string; total: number; guests: number }
+interface Tbl { id: string; name: string; seats: number; area_id: string; status: "free" | "occupied" | "bill_printed"; order_id: string | null; total: number; waiter_name: string | null; guests: number | null; minutes: number | null; orders: Bill[] }
+interface Area { id: string; name: string; color: string | null }
+const STATE = { free: "Free", occupied: "Occupied", bill_printed: "Bill requested" };
 
 export default function Tables() {
-  const { me, outlet, can, logout } = useSession();
+  const { can } = useSession();
   const nav = useNavigate();
-  const floor = useGet<{ areas: { id: string; name: string }[]; tables: Tbl[] }>("/floor");
+  const floor = useGet<{ areas: Area[]; tables: Tbl[] }>("/floor");
   const [area, setArea] = useState<string | null>(null);
   const [pick, setPick] = useState<Tbl | null>(null);
+  const [bills, setBills] = useState<Tbl | null>(null);
   const [guests, setGuests] = useState(2);
   const [other, setOther] = useState<null | "takeaway" | "phone">(null);
   const [contact, setContact] = useState("");
   const [manage, setManage] = useState(false);
-  const isWaiter = me.user.role === "waiter";
+  const [merging, setMerging] = useState<string[] | null>(null); // order ids, the first keeps the bill
 
   const open = useAct((b: { kind: string; tableId?: string; guests?: number; contact?: string }) => post<{ id: string }>("/orders", b), { onDone: (r) => nav(`/order/${r.id}`) });
+  const merge = useAct((ids: string[]) => post(`/orders/${ids[0]}/absorb`, { orderIds: ids.slice(1) }), { ok: "Tables merged into one bill", onDone: () => setMerging(null) });
 
-  if (!floor.data) return <Loading />;
-  const areas = floor.data.areas;
+  if (!floor.data) return <Shell><Loading /></Shell>;
+  const { areas, tables } = floor.data;
   const cur = area ?? areas[0]?.id;
-  const tables = floor.data.tables.filter((t) => t.area_id === cur);
+  const busy = tables.filter((t) => t.order_id);
+  const nameOf = (orderId: string) => tables.find((t) => t.orders.some((b) => b.id === orderId))?.name ?? "?";
+  const chosen = (merging ?? []).filter((id) => busy.some((t) => t.orders.some((b) => b.id === id)));
 
-  const body = (
-    <div className={isWaiter ? "phone" : "page"} style={isWaiter ? undefined : { maxWidth: 560 }}>
-      {isWaiter ? (
-        <header>
-          <div className="grow"><div style={{ fontFamily: "var(--head)", fontWeight: 700, fontSize: 20 }}>Tables</div><div className="muted small">{me.user.name} · {outlet.name}</div></div>
-          <button className="btn sm" onClick={logout}>Log out</button>
-        </header>
-      ) : <h1 style={{ fontSize: 24 }}>Tables</h1>}
-      <nav className="cats" aria-label="Areas">
-        {areas.map((a) => <button key={a.id} className={`cat ${a.id === cur ? "on" : ""}`} onClick={() => setArea(a.id)}>{a.name}</button>)}
-      </nav>
-      <div className="tgrid">
-        {tables.map((t) => (
-          <button key={t.id} className={`tcard ${t.status}`} onClick={() => (t.order_id ? nav(`/order/${t.order_id}`) : (setGuests(2), setPick(t)))}>
-            <b>{t.name}</b>
-            <span className="small">{t.status === "free" ? `Free · ${t.seats} seats` : t.status === "bill_printed" ? "Bill requested" : `Occupied · ${t.minutes ?? 0} min`}</span>
-            {t.order_id && <span className="small bold">{rs(t.total)}</span>}
-            {t.waiter_name && <span className="tiny muted">{t.waiter_name}</span>}
-          </button>
-        ))}
-        {!tables.length && <div className="empty" style={{ gridColumn: "1/-1" }}>No tables in this area yet.</div>}
-      </div>
-      <div className="row" style={{ padding: "12px 16px" }}>
-        <button className="btn grow" onClick={() => { setContact(""); setOther("takeaway"); }}>Takeaway</button>
-        <button className="btn grow" onClick={() => { setContact(""); setOther("phone"); }}>Phone order</button>
-        {can("tables.manage") && <button className="btn grow" onClick={() => setManage(true)}>Edit tables</button>}
-      </div>
-      <div className="row" style={{ padding: "0 16px 16px" }}><Chip kind="">Free</Chip><Chip kind="green">Occupied</Chip><Chip kind="amber">Bill requested</Chip></div>
+  const tap = (t: Tbl) => {
+    if (merging) {
+      const ids = t.orders.map((b) => b.id);
+      if (ids.length) setMerging(chosen.includes(ids[0]!) ? chosen.filter((x) => !ids.includes(x)) : [...chosen, ...ids]);
+    } else if (t.orders.length > 1) setBills(t);
+    else if (t.order_id) nav(`/order/${t.order_id}`);
+    else { setGuests(2); setPick(t); }
+  };
 
-      {pick && (
-        <Modal title={`Table ${pick.name}`} onClose={() => setPick(null)}>
-          <Field label="How many guests?">
-            <div className="qty" style={{ justifyContent: "center" }}>
-              <button onClick={() => setGuests(Math.max(1, guests - 1))} aria-label="Fewer">−</button><b style={{ fontSize: 24, minWidth: 48 }}>{guests}</b><button className="plus" onClick={() => setGuests(guests + 1)} aria-label="More">+</button>
-            </div>
-          </Field>
-          <button className="btn primary lg" disabled={open.isPending} onClick={() => open.mutate({ kind: "dine_in", tableId: pick.id, guests })}>Start order</button>
-        </Modal>
-      )}
-      {other && (
-        <Modal title={other === "takeaway" ? "Takeaway order" : "Phone order"} onClose={() => setOther(null)}>
-          <Field label={other === "phone" ? "Customer phone" : "Customer name or phone (optional)"}><input value={contact} onChange={(e) => setContact(e.target.value)} autoFocus /></Field>
-          <button className="btn primary lg" disabled={open.isPending} onClick={() => open.mutate({ kind: other, contact: contact || undefined })}>Start order</button>
-        </Modal>
-      )}
-      {manage && <ManageTables areas={areas} tables={floor.data.tables} onClose={() => setManage(false)} />}
-    </div>
+  return (
+    <Shell title="Tables">
+      <main className="floor">
+        <nav className="cats" aria-label="Areas">
+          {areas.map((a) => {
+            const n = busy.filter((t) => t.area_id === a.id).length;
+            return <button key={a.id} className={`cat ${a.id === cur ? "on" : ""}`} onClick={() => setArea(a.id)}>{a.color && <i className="dot" style={{ background: a.color }} />}{a.name}{n > 0 && <span className="n">{n}</span>}</button>;
+          })}
+        </nav>
+        {merging && <div className="note warn"><strong>Tap the tables to join.</strong> The first one you tap keeps the bill; the others become free.</div>}
+        <div className="tgrid">
+          {tables.filter((t) => t.area_id === cur).map((t) => {
+            const sel = t.orders.some((b) => chosen.includes(b.id));
+            const color = areas.find((a) => a.id === t.area_id)?.color;
+            return (
+              <button key={t.id} className={`tcard ${t.status} ${sel ? "sel" : ""}`} disabled={!!merging && !t.order_id} aria-pressed={merging ? sel : undefined} onClick={() => tap(t)}>
+                {color && <i className="areabar" style={{ background: color }} />}
+                <span className="row sp" style={{ width: "100%" }}><b>{t.name}</b><span className="meta">{Icon.users}{t.order_id ? t.orders.reduce((s, b) => s + b.guests, 0) : t.seats}</span></span>
+                <span className="state">{STATE[t.status]}{t.orders.length > 1 ? ` · ${t.orders.length} bills` : ""}</span>
+                {t.order_id && <span className="row sp" style={{ width: "100%" }}><strong>{rs(t.total)}</strong><span className="meta">{Icon.clock}{t.minutes ?? 0}m</span></span>}
+                {sel && chosen.indexOf(t.orders[0]!.id) === 0 && <span className="keeps">Keeps the bill</span>}
+              </button>
+            );
+          })}
+          {!tables.some((t) => t.area_id === cur) && <div className="empty" style={{ gridColumn: "1/-1" }}>No tables in this area yet.</div>}
+        </div>
+
+        {merging ? (
+          <div className="actionbar">
+            <button className="btn" onClick={() => setMerging(null)}>Cancel</button>
+            <button className="btn primary grow" disabled={chosen.length < 2 || merge.isPending} onClick={() => merge.mutate(chosen)}>{chosen.length < 2 ? "Pick at least 2 bills" : `Merge ${chosen.length} bills into ${nameOf(chosen[0]!)}`}</button>
+          </div>
+        ) : (
+          <div className="tools">
+            <button onClick={() => { setContact(""); setOther("takeaway"); }}>{Icon.bag}Takeaway</button>
+            <button onClick={() => { setContact(""); setOther("phone"); }}>{Icon.phone}Phone</button>
+            <button disabled={busy.length < 1 || busy.reduce((s, t) => s + t.orders.length, 0) < 2} onClick={() => setMerging([])}>{Icon.merge}Merge</button>
+            {can("tables.manage") && <button onClick={() => setManage(true)}>{Icon.edit}Edit</button>}
+          </div>
+        )}
+
+        {bills && (
+          <Modal title={`Table ${bills.name}: ${bills.orders.length} bills`} onClose={() => setBills(null)}>
+            {bills.orders.map((b) => <button key={b.id} className="obtn" onClick={() => nav(`/order/${b.id}`)}><b>Order #{b.order_no}</b><span className="small muted">{rs(b.total)} · {b.guests} guest{b.guests > 1 ? "s" : ""}</span></button>)}
+          </Modal>
+        )}
+        {pick && (
+          <Modal title={`Table ${pick.name}`} onClose={() => setPick(null)}>
+            <Field label="How many guests?">
+              <div className="qty" style={{ justifyContent: "center" }}>
+                <button onClick={() => setGuests(Math.max(1, guests - 1))} aria-label="Fewer">−</button><b style={{ fontSize: 24, minWidth: 48 }}>{guests}</b><button className="plus" onClick={() => setGuests(guests + 1)} aria-label="More">+</button>
+              </div>
+            </Field>
+            <button className="btn primary lg" disabled={open.isPending} onClick={() => open.mutate({ kind: "dine_in", tableId: pick.id, guests })}>Start order</button>
+          </Modal>
+        )}
+        {other && (
+          <Modal title={other === "takeaway" ? "Takeaway order" : "Phone order"} onClose={() => setOther(null)}>
+            <Field label={other === "phone" ? "Customer phone" : "Customer name or phone (optional)"}><input value={contact} onChange={(e) => setContact(e.target.value)} autoFocus /></Field>
+            <button className="btn primary lg" disabled={open.isPending} onClick={() => open.mutate({ kind: other, contact: contact || undefined })}>Start order</button>
+          </Modal>
+        )}
+        {manage && <ManageTables areas={areas} tables={tables} onClose={() => setManage(false)} />}
+      </main>
+    </Shell>
   );
-  return isWaiter ? body : <Shell>{body}</Shell>;
 }
 
-function ManageTables({ areas, tables, onClose }: { areas: { id: string; name: string }[]; tables: Tbl[]; onClose: () => void }) {
+function ManageTables({ areas, tables, onClose }: { areas: Area[]; tables: Tbl[]; onClose: () => void }) {
   const [area, setArea] = useState(areas[0]?.id ?? "");
   const [name, setName] = useState("");
   const [seats, setSeats] = useState(4);
   const [newArea, setNewArea] = useState("");
   const addT = useAct(() => post("/floor/tables", { areaId: area, name, seats }), { ok: "Table added", onDone: () => setName("") });
   const addA = useAct(() => post("/floor/areas", { name: newArea }), { ok: "Area added", onDone: () => setNewArea("") });
+  const paint = useAct((v: { id: string; color: string | null }) => post(`/floor/areas/${v.id}`, { color: v.color }, "PUT"));
   const del = useAct((id: string) => post(`/floor/tables/${id}`, {}, "DELETE"), { ok: "Table removed" });
   return (
     <Modal title="Edit tables" onClose={onClose} wide>
+      <h3 style={{ fontSize: 15 }}>Area colours</h3>
+      {areas.map((a) => (
+        <div key={a.id} className="row sp">
+          <b>{a.name}</b>
+          <div className="swatches" role="group" aria-label={`Colour for ${a.name}`}>
+            <button className={`sw auto ${!a.color ? "on" : ""}`} aria-pressed={!a.color} onClick={() => paint.mutate({ id: a.id, color: null })}>None</button>
+            {ACCENTS.map((c) => <button key={c.value} className={`sw ${a.color === c.value ? "on" : ""}`} style={{ background: c.value }} aria-label={c.name} aria-pressed={a.color === c.value} onClick={() => paint.mutate({ id: a.id, color: c.value })} />)}
+          </div>
+        </div>
+      ))}
+      <h3 style={{ fontSize: 15 }}>Add</h3>
       <div className="fgrid">
         <Field label="Area"><select value={area} onChange={(e) => setArea(e.target.value)}>{areas.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></Field>
         <Field label="Table name"><input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. T11" /></Field>

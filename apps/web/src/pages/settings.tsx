@@ -2,16 +2,17 @@ import { useState } from "react";
 import { parseRs, post, useAct, useGet } from "../lib";
 import { useSession } from "../session";
 import { Field } from "../ui";
-import { Page } from "../shell";
+import { ACCENTS } from "../theme";
+import { Logo, Page } from "../shell";
 
 
 // Shrinks a chosen photo to at most 640px so it stays small, and keeps it sharp enough to scan.
-function toDataUrl(file: File): Promise<string> {
+function toDataUrl(file: File, max = 640): Promise<string> {
   return new Promise((resolve, reject) => {
     const img = new Image();
     const url = URL.createObjectURL(file);
     img.onload = () => {
-      const k = Math.min(1, 640 / Math.max(img.width, img.height));
+      const k = Math.min(1, max / Math.max(img.width, img.height));
       const c = document.createElement("canvas");
       c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
       c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height);
@@ -40,6 +41,25 @@ function QrUpload({ method, label, image }: { method: string; label: string; ima
   );
 }
 
+function LogoUpload() {
+  const { outlet } = useSession();
+  const reload = () => location.reload();
+  const save = useAct((f: File) => toDataUrl(f, 320).then((d) => post("/settings/logo", { image: d }, "PUT")), { ok: "Logo saved", onDone: reload });
+  const del = useAct(() => post("/settings/logo", { image: null }, "PUT"), { ok: "Logo removed", onDone: reload });
+  return (
+    <section className="card col"><h2>Logo of {outlet.name}</h2>
+      <p className="hint">Shown in the header, on the login page and on printed A4 invoices. Each outlet has its own.</p>
+      <div className="row">
+        <Logo src={outlet.logo} size={64} />
+        <label className="btn" style={{ cursor: "pointer", display: "inline-grid", placeItems: "center" }}>{outlet.logo ? "Replace logo" : "Upload logo"}
+          <input type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) save.mutate(f); }} />
+        </label>
+        {outlet.logo && <button className="btn" disabled={del.isPending} onClick={() => del.mutate(undefined)}>Remove</button>}
+      </div>
+    </section>
+  );
+}
+
 function RootPin() {
   const [pin, setPin] = useState("");
   const save = useAct(() => post("/root/pin", { pin }, "PUT"), { ok: "Root PIN changed", onDone: () => setPin("") });
@@ -56,10 +76,10 @@ export default function Settings() {
   const qrs = useGet<Record<string, string>>("/settings/qr").data ?? {};
   const { me, outlet } = useSession();
   const [t, setT] = useState({ name: me.tenant.name, pan: me.tenant.pan ?? "", vat: me.tenant.vat_registered, address: "" });
-  const [o, setO] = useState({ name: outlet.name, address: outlet.address ?? "", sc: String(outlet.service_charge_bp / 100), vat: String(outlet.vat_bp / 100), cafe: outlet.cafe_enabled, hotel: outlet.hotel_enabled, limit: String(outlet.void_limit / 100), fx: String(outlet.exchange_rate) });
+  const [o, setO] = useState({ name: outlet.name, address: outlet.address ?? "", sc: String(outlet.service_charge_bp / 100), vat: String(outlet.vat_bp / 100), cafe: outlet.cafe_enabled, hotel: outlet.hotel_enabled, limit: String(outlet.void_limit / 100), fx: String(outlet.exchange_rate), accent: outlet.accent ?? null as string | null, late: String(outlet.late_after_min) });
   const [n, setN] = useState({ name: "", code: "", cafe: true, hotel: false });
   const saveT = useAct(() => post("/settings/tenant", { name: t.name, pan: t.pan || "", vatRegistered: t.vat, address: t.address || null }, "PUT"), { ok: "Business details saved" });
-  const saveO = useAct(() => post("/settings/outlet", { name: o.name, address: o.address || null, serviceChargeBp: Math.round(Number(o.sc) * 100), vatBp: Math.round(Number(o.vat) * 100), cafe: o.cafe, hotel: o.hotel, voidLimit: parseRs(o.limit || "0"), exchangeRate: Number(o.fx) }, "PUT"), { ok: "Outlet settings saved", onDone: () => setTimeout(() => location.reload(), 500) });
+  const saveO = useAct(() => post("/settings/outlet", { name: o.name, address: o.address || null, serviceChargeBp: Math.round(Number(o.sc) * 100), vatBp: Math.round(Number(o.vat) * 100), cafe: o.cafe, hotel: o.hotel, voidLimit: parseRs(o.limit || "0"), exchangeRate: Number(o.fx), accent: o.accent, lateAfterMin: Number(o.late) }, "PUT"), { ok: "Outlet settings saved", onDone: () => setTimeout(() => location.reload(), 500) });
   const addO = useAct(() => post("/settings/outlets", n), { ok: "Outlet added. Switch to it from the top bar.", onDone: () => setTimeout(() => location.reload(), 800) });
   return (
     <Page>
@@ -78,10 +98,13 @@ export default function Settings() {
           <Field label="Manager PIN needed to cancel items above (Rs.)"><input inputMode="decimal" value={o.limit} onChange={(e) => setO({ ...o, limit: e.target.value })} /></Field>
           <Field label="Exchange rate (NPR per USD)"><input inputMode="decimal" value={o.fx} onChange={(e) => setO({ ...o, fx: e.target.value })} /></Field>
         </div>
+        <div className="fgrid"><Field label="Tell staff an order is delayed after (minutes)"><input inputMode="numeric" value={o.late} onChange={(e) => setO({ ...o, late: e.target.value.replace(/\D/g, "") })} /></Field></div>
+        <div className="row"><span className="small muted">Outlet colour</span><div className="swatches" role="group" aria-label="Outlet colour"><button className={`sw auto ${!o.accent ? "on" : ""}`} aria-pressed={!o.accent} onClick={() => setO({ ...o, accent: null })}>Default</button>{ACCENTS.map((c) => <button key={c.value} className={`sw ${o.accent === c.value ? "on" : ""}`} style={{ background: c.value }} aria-label={c.name} aria-pressed={o.accent === c.value} onClick={() => setO({ ...o, accent: c.value })} />)}</div></div>
         <div className="row"><label className="check"><input type="checkbox" checked={o.cafe} onChange={(e) => setO({ ...o, cafe: e.target.checked })} />Cafe / Restaurant module</label><label className="check"><input type="checkbox" checked={o.hotel} onChange={(e) => setO({ ...o, hotel: e.target.checked })} />Hotel module</label></div>
         <p className="hint">Service charge is calculated before VAT, and VAT applies on top of it. Changes apply to new bills only; old bills never change.</p>
         <div><button className="btn primary" disabled={saveO.isPending || (!o.cafe && !o.hotel)} onClick={() => saveO.mutate(undefined)}>Save outlet settings</button></div>
       </section>
+      <LogoUpload />
       {me.user.role === "root" && <RootPin />}
       <section className="card col"><h2>Payment QR codes</h2>
         <p className="hint">Upload a photo or screenshot of your shop QR. Cashiers see it when a customer pays by QR, so they can show it on screen.</p>

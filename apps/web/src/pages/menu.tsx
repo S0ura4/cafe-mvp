@@ -33,7 +33,7 @@ export default function Menu() {
             <tbody>{items.map((i) => (
               <tr key={i.id}>
                 <td><b>{i.name}</b><div className="muted small">{i.note}</div></td>
-                <td>{i.station === "bar" ? "Bar" : "Kitchen"}</td>
+                <td>{i.station === "bar" ? "Bar" : i.station === "direct" ? "No prep" : "Kitchen"}</td>
                 <td className="num">{rs(i.price)}{i.price_includes_tax && <div className="tiny muted">tax incl.</div>}</td>
                 <td className="small">{i.options.length ? i.options.map((o) => o.name).join(", ") : "—"}</td>
                 <td><label className="check"><input type="checkbox" aria-label={`${i.name} available`} checked={i.available} onChange={(e) => toggle.mutate({ id: i.id, available: e.target.checked })} />{i.available ? "On sale" : <Chip kind="gray">Unavailable</Chip>}</label></td>
@@ -65,7 +65,7 @@ function ItemModal({ item, cats, onClose }: { item: Partial<Item>; cats: { id: s
         <Field label="Name"><input value={f.name} onChange={(e) => set("name", e.target.value)} autoFocus /></Field>
         <Field label="Category"><select value={f.categoryId} onChange={(e) => set("categoryId", e.target.value)}>{cats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
         <Field label="Price (Rs.)"><input inputMode="decimal" value={f.price} onChange={(e) => set("price", e.target.value)} /></Field>
-        <Field label="Goes to"><select value={f.station} onChange={(e) => set("station", e.target.value)}><option value="kitchen">Kitchen</option><option value="bar">Bar</option></select></Field>
+        <Field label="Goes to"><select value={f.station} onChange={(e) => set("station", e.target.value)}><option value="kitchen">Kitchen</option><option value="bar">Bar</option><option value="direct">No prep (straight to bill)</option></select></Field>
       </div>
       <Field label="Description (shown to the waiter)"><input value={f.note} onChange={(e) => set("note", e.target.value)} /></Field>
       <div className="row"><label className="check"><input type="checkbox" checked={f.incl} onChange={(e) => set("incl", e.target.checked)} />Price already includes tax (MRP items)</label>
@@ -96,7 +96,7 @@ function ImportModal({ onClose }: { onClose: () => void }) {
   const file = async (f?: File) => { if (f) setCsv(await f.text()); };
   return (
     <Modal title="Import menu" onClose={onClose} wide>
-      <p className="hint">Save your Excel sheet as CSV with columns: <b>category, name, price (rupees), station (kitchen or bar), note</b>. Categories are created if missing.</p>
+      <p className="hint">Save your Excel sheet as CSV with columns: <b>category, name, price (rupees), station (kitchen, bar or direct), note</b>. Categories are created if missing.</p>
       <div className="row"><input type="file" accept=".csv,text/csv" onChange={(e) => file(e.target.files?.[0])} aria-label="CSV file" />
         <a className="btn sm" style={{ textDecoration: "none", display: "inline-grid", placeItems: "center" }} download="menu-template.csv" href={`data:text/csv;charset=utf-8,${encodeURIComponent(TEMPLATE)}`}>Download template</a></div>
       <Field label="Or paste rows here"><textarea value={csv} onChange={(e) => setCsv(e.target.value)} style={{ minHeight: 140, fontFamily: "monospace" }} /></Field>

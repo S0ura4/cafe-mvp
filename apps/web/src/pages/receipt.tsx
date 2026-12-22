@@ -3,12 +3,12 @@ import { Link, useParams, useSearchParams } from "react-router-dom";
 import { dual, METHOD, num, parseRs, post, rs, useAct, useGet } from "../lib";
 import { useSession } from "../session";
 import { Chip, Field, Loading, Modal } from "../ui";
-import { Page } from "../shell";
+import { Logo, Page } from "../shell";
 
 export default function Receipt() {
   const { id } = useParams();
   const [sp] = useSearchParams();
-  const { can } = useSession();
+  const { can, me } = useSession();
   const inv = useGet<any>(`/invoices/${id}`);
   const [text, setText] = useState<string | null>(null);
   const [showText, setShowText] = useState(false);
@@ -38,7 +38,7 @@ export default function Receipt() {
       {showText ? <pre className="receipt" aria-label="80 mm receipt">{text ?? "Press print once to generate the receipt text."}</pre> : (
         <article className="card" style={{ maxWidth: 820, margin: "0 auto", width: "100%" }} aria-label="Tax invoice">
           <div className="row sp" style={{ alignItems: "flex-start" }}>
-            <div><h1 style={{ fontSize: 26 }}>{i.tenant.name}</h1><div className="muted">{i.outlet_name}{i.outlet_address ? ` · ${i.outlet_address}` : ""}</div>{i.tenant.pan && <div className="muted">{i.tenant.vat_registered ? "VAT" : "PAN"} No: {i.tenant.pan}</div>}</div>
+            <div><Logo src={me.outlets.find((x) => x.name === i.outlet_name)?.logo} size={56} /><h1 style={{ fontSize: 26 }}>{i.tenant.name}</h1><div className="muted">{i.outlet_name}{i.outlet_address ? ` · ${i.outlet_address}` : ""}</div>{i.tenant.pan && <div className="muted">{i.tenant.vat_registered ? "VAT" : "PAN"} No: {i.tenant.pan}</div>}</div>
             <div className="right"><h2 style={{ fontSize: 20 }}>{i.vat_registered ? "TAX INVOICE" : "INVOICE"}</h2>{copy && <div style={{ color: "var(--red)", fontWeight: 700 }}>COPY OF ORIGINAL (print #{count})</div>}</div>
           </div>
           <div className="fgrid mt" style={{ fontSize: 14 }}>

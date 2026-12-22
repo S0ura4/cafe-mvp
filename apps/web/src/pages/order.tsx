@@ -1,11 +1,13 @@
 import { useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
+import { MoveMergeModal, SplitModal } from "../orderops";
+import { NavButton, Shell } from "../shell";
 import { ApiError, post, rs, useAct, useGet } from "../lib";
 import { useSession } from "../session";
-import { Chip, Field, Icon, Loading, Modal } from "../ui";
+import { Chip, Field, Icon, Loading, Modal, useToast } from "../ui";
 
 interface Opt { id: string; kind: "variant" | "addon"; name: string; price_delta: number }
-interface Item { id: string; category_id: string; name: string; note: string | null; price: number; available: boolean; stock_qty: number | null; options: Opt[] }
+interface Item { id: string; category_id: string; station: string; name: string; note: string | null; price: number; available: boolean; stock_qty: number | null; options: Opt[] }
 interface Cart { key: string; item: Item; optionIds: string[]; label: string; price: number; qty: number }
 
 const REASONS = ["Guest changed mind", "Wrong item entered", "Kitchen ran out", "Served wrong dish", "Long wait"];
@@ -25,9 +27,11 @@ export default function Order() {
   const [optFor, setOptFor] = useState<Item | null>(null);
   const [sentOpen, setSentOpen] = useState(false);
   const [cancelLine, setCancelLine] = useState<any>(null);
+  const [op, setOp] = useState<null | "split" | "move">(null);
+  const toast = useToast();
 
-  const send = useAct(() => post(`/orders/${id}/send`, { note: note || undefined, lines: cart.map((c) => ({ menuItemId: c.item.id, qty: c.qty, optionIds: c.optionIds })) }),
-    { ok: "Sent to kitchen", onDone: () => { setCart([]); setNote(""); nav(me.user.role === "waiter" ? "/tables" : -1 as any); } });
+  const send = useAct(() => post<{ toPrepare: number }>(`/orders/${id}/send`, { note: note || undefined, lines: cart.map((c) => ({ menuItemId: c.item.id, qty: c.qty, optionIds: c.optionIds })) }),
+    { onDone: (r: any) => { toast(r.toPrepare ? "Sent to be prepared" : "Added to the bill", "ok"); setCart([]); setNote(""); nav(home); } });
 
   const o = order.data;
   const cats = menu.data?.categories ?? [];
@@ -36,7 +40,9 @@ export default function Order() {
     if (q.trim()) return all.filter((i) => i.name.toLowerCase().includes(q.trim().toLowerCase()));
     return all.filter((i) => i.category_id === (cat ?? cats[0]?.id));
   }, [menu.data, q, cat, cats]);
-  if (!o || !menu.data) return <Loading />;
+  if (!o || !menu.data) return <Shell title="Order"><Loading /></Shell>;
+  // one predictable way back, never browser history (which could be anywhere)
+  const home = me.perms.includes("order.create") ? "/tables" : "/billing";
 
   const qtyOf = (itemId: string) => cart.filter((c) => c.item.id === itemId).reduce((a, c) => a + c.qty, 0);
   const add = (item: Item, optionIds: string[] = []) => {
@@ -50,17 +56,28 @@ export default function Order() {
   const sub = cart.reduce((a, c) => a + c.qty * c.price, 0);
   const sent = o.lines.length;
   const closed = o.status !== "open";
+  const noPrep = count > 0 && cart.every((c) => c.item.station === "direct");
+  const sentQty = o.lines.reduce((a: number, l: any) => a + l.qty, 0);
 
   return (
+    <Shell ownHeader>
     <div className="phone">
       <header>
-        <button className="iconbtn" aria-label="Back to tables" onClick={() => nav(me.user.role === "waiter" ? "/tables" : -1 as any)}>{Icon.back}</button>
+        <button className="iconbtn" aria-label="Back" onClick={() => nav(home)}>{Icon.back}</button>
         <div className="grow">
           <div style={{ fontFamily: "var(--head)", fontWeight: 700, fontSize: 20 }}>{o.table_name ? `Table ${o.table_name}${o.area_name ? ` · ${o.area_name}` : ""}` : o.label}</div>
-          <div className="muted small">{o.guests} guest{o.guests > 1 ? "s" : ""} · Waiter: {o.waiter_name?.split(" ")[0]} · Order #{o.order_no}</div>
+          <div className="muted small">{KIND[o.kind]} · {o.guests} guest{o.guests > 1 ? "s" : ""} · Waiter: {o.waiter_name?.split(" ")[0]} · Order #{o.order_no}</div>
         </div>
-        <Chip>{KIND[o.kind]}</Chip>
+        <NavButton />
       </header>
+      {!closed && sent > 0 && (
+        <div className="tools">
+          <button onClick={() => setSentOpen(true)}>{Icon.list}Sent ({sent})</button>
+          <button disabled={sentQty < 2} onClick={() => setOp("split")}>{Icon.split}Split</button>
+          <button onClick={() => setOp("move")}>{Icon.merge}Merge / move</button>
+          {me.perms.includes("bill.pay") && <button onClick={() => nav(`/billing/${o.id}`)}>{Icon.bill}Bill</button>}
+        </div>
+      )}
 
       <div style={{ padding: "12px 16px 4px" }}>
         <label htmlFor="search" className="sr">Search menu</label>
@@ -76,7 +93,7 @@ export default function Order() {
           return (
             <div key={it.id} className={`mitem ${out ? "off" : ""}`}>
               <div className="grow">
-                <div style={{ fontWeight: 600 }}>{it.name}</div>
+                <div style={{ fontWeight: 600 }}>{it.name}{it.station === "direct" && <span className="chip gray" style={{ marginLeft: 8 }}>No prep</span>}</div>
                 <div className="muted small">{it.note}{it.options.length ? " · options" : ""}</div>
                 <div style={{ fontSize: 14, fontWeight: 600, marginTop: 4 }}>Rs. {(it.price / 100).toLocaleString("en-IN")}{it.stock_qty !== null && it.stock_qty <= 10 && it.stock_qty > 0 ? <span className="chip amber" style={{ marginLeft: 8 }}>{it.stock_qty} left</span> : null}</div>
               </div>
@@ -95,15 +112,15 @@ export default function Order() {
         <footer>
           <div className="row sp small muted">
             <span>{count} new item{count === 1 ? "" : "s"}{note ? ` · note: ${note}` : ""}</span>
-            <button className="btn sm" style={{ border: 0, background: "none", color: "var(--teal)", textDecoration: "underline" }} onClick={() => setSentOpen(true)}>Sent earlier: {sent} item{sent === 1 ? "" : "s"}</button>
+            <button className="btn sm" style={{ border: 0, background: "none", color: "var(--teal-ink)", textDecoration: "underline" }} onClick={() => setSentOpen(true)}>Sent earlier: {sent} item{sent === 1 ? "" : "s"}</button>
           </div>
           <div className="row sp" style={{ alignItems: "baseline" }}>
             <span className="muted small">Subtotal (before {outlet.service_charge_bp / 100}% service{outlet.vat_bp ? ` + ${outlet.vat_bp / 100}% VAT` : ""})</span>
             <span style={{ fontFamily: "var(--head)", fontSize: 22, fontWeight: 700 }}>{rs(sub)}</span>
           </div>
           <div className="row" style={{ flexWrap: "nowrap" }}>
-            <button className="btn" style={{ flex: 1, height: 52, borderRadius: 14 }} onClick={() => setNoteOpen(true)}>Add note</button>
-            <button className="btn primary" style={{ flex: 2, height: 52, borderRadius: 14, fontSize: 16 }} disabled={!count || send.isPending} onClick={() => send.mutate(undefined)}>{send.isPending ? "Sending…" : "Send to kitchen"}</button>
+            <button className="btn" style={{ flex: 1, height: 52, borderRadius: 14 }} onClick={() => setNoteOpen(true)}>{Icon.note}Note</button>
+            <button className="btn primary" style={{ flex: 2, height: 52, borderRadius: 14, fontSize: 16 }} disabled={!count || send.isPending} onClick={() => send.mutate(undefined)}>{send.isPending ? "Sending…" : <>{Icon.send}{noPrep ? "Add to bill" : "Send order"}</>}</button>
           </div>
         </footer>
       )}
@@ -131,8 +148,11 @@ export default function Order() {
           {!closed && !o.bill_requested && <button className="btn" onClick={async () => { await post(`/orders/${o.id}/bill-request`); order.refetch(); setSentOpen(false); }}>Guest asked for the bill</button>}
         </Modal>
       )}
+      {op === "split" && <SplitModal o={o} onClose={() => setOp(null)} onDone={(nid) => nav(`/order/${nid}`)} />}
+      {op === "move" && <MoveMergeModal o={o} onClose={() => setOp(null)} onDone={() => order.refetch()} />}
       {cancelLine && <CancelLine orderId={o.id} line={cancelLine} onClose={() => setCancelLine(null)} />}
     </div>
+    </Shell>
   );
 }
 

@@ -12,7 +12,7 @@ export default function Guests() {
     <Page>
       <div className="row sp"><h1 style={{ fontSize: 24 }}>Guests</h1><input style={{ maxWidth: 300 }} placeholder="Search name, phone or ID number" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search guests" /></div>
       <div className="card"><Table rows={list.data ?? []} empty={list.isLoading ? "Loading…" : "No guests found"} cols={[
-        { key: "name", label: "Name", render: (r) => <button className="btn sm" style={{ border: 0, background: "none", color: "var(--teal)", fontWeight: 700, padding: 0 }} onClick={() => setView(r.id)}>{r.name}</button> },
+        { key: "name", label: "Name", render: (r) => <button className="btn sm" style={{ border: 0, background: "none", color: "var(--teal-ink)", fontWeight: 700, padding: 0 }} onClick={() => setView(r.id)}>{r.name}</button> },
         { key: "nationality", label: "Nationality" }, { key: "phone", label: "Phone" }, { key: "id", label: "ID", render: (r) => (r.id_number ? `${r.id_type} · ${r.id_number}` : "—") }, { key: "stays", label: "Stays", num: true }]} /></div>
       {view && <Detail id={view} onClose={() => setView(null)} />}
     </Page>

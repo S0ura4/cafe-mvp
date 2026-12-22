@@ -90,7 +90,7 @@ await stock(O2, "pwater", "Mineral water 1 L", 60, 15, 18);
 await stock(O2, "pbeer", "Gorkha beer 650 ml", 36, 12, 290);
 
 type Opt = [kind: "variant" | "addon", name: string, delta: number];
-interface MI { cat: string; name: string; note: string; price: number; station?: "bar"; stock?: string; incl?: boolean; sc?: boolean; opts?: Opt[] }
+interface MI { cat: string; name: string; note: string; price: number; station?: "bar" | "direct"; stock?: string; incl?: boolean; sc?: boolean; opts?: Opt[] }
 const menuK: MI[] = [
   { cat: "Momo", name: "Buff steam momo", note: "10 pcs · with tomato achar", price: 220, opts: [["variant", "Half (5 pcs)", -110], ["addon", "Extra achar", 20], ["addon", "Cheese", 40]] },
   { cat: "Momo", name: "Chicken jhol momo", note: "10 pcs · in sesame soup", price: 280, opts: [["variant", "Half (5 pcs)", -140]] },
@@ -113,6 +113,7 @@ const menuK: MI[] = [
   { cat: "Snacks", name: "Chicken sekuwa", note: "Charcoal grilled", price: 360 },
   { cat: "Desserts", name: "Juju dhau", note: "King curd, Bhaktapur", price: 160 },
   { cat: "Desserts", name: "Chocolate brownie", note: "Warm", price: 220 },
+  { cat: "Counter", name: "Surya cigarette", note: "Single stick", price: 30, station: "direct", incl: true, sc: false },
 ];
 const menuP: MI[] = [
   { cat: "Breakfast", name: "Continental breakfast", note: "Toast, eggs, tea or coffee", price: 450 },

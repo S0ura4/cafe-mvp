@@ -30,7 +30,7 @@ export default function Dashboard() {
       <div className="hdr" style={{ position: "static", minHeight: 52, background: "var(--bg)", color: "var(--ink)", padding: "12px 24px 0" }}>
         <h1 style={{ fontSize: 22 }}>Owner dashboard</h1>
         <label className="sr" htmlFor="scope">Outlet</label>
-        <select id="scope" value={scope} onChange={(e) => setScope(e.target.value)} style={{ background: "#fff", color: "var(--ink)", borderColor: "var(--line)", height: 40 }}>
+        <select id="scope" value={scope} onChange={(e) => setScope(e.target.value)} style={{ background: "var(--card)", color: "var(--ink)", borderColor: "var(--line)", height: 40 }}>
           {me.outlets.length > 1 && <option value="all">All outlets ({me.outlets.length})</option>}
           {me.outlets.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
         </select>

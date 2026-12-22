@@ -3,7 +3,9 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { QueryClientProvider } from "@tanstack/react-query";
 import type { Perm } from "@app/shared";
 import { qc, store } from "./lib";
+import { AlertProvider } from "./alerts";
 import { Shell } from "./shell";
+import { ThemeSync } from "./theme";
 import { homeFor, SessionProvider, useSession } from "./session";
 import { Loading, ToastProvider } from "./ui";
 import Login, { Signup } from "./pages/login";
@@ -46,7 +48,7 @@ function Home() {
 }
 
 function Authed({ children }: { children: ReactNode }) {
-  return store.token ? <SessionProvider>{children}</SessionProvider> : <Navigate to="/login" replace />;
+  return store.token ? <SessionProvider><ThemeSync /><AlertProvider>{children}</AlertProvider></SessionProvider> : <Navigate to="/login" replace />;
 }
 
 export default function App() {

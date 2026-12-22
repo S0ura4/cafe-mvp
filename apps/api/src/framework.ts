@@ -12,7 +12,7 @@ export const notFound = (m = "Not found") => new HttpError(404, m);
 
 export interface Outlet {
   id: string; tenant_id: string; name: string; code: string; cafe_enabled: boolean; hotel_enabled: boolean;
-  service_charge_bp: number; vat_bp: number; business_date: string; void_limit: number; exchange_rate: number;
+  service_charge_bp: number; vat_bp: number; business_date: string; void_limit: number; exchange_rate: number; late_after_min: number;
 }
 export interface Ctx {
   db: Db; tenantId: string; userId: string; role: Role; userName: string;

@@ -7,7 +7,7 @@ interface Staff { id: string; name: string; role: string }
 
 export default function Login() {
   const [code, setCode] = useState(store.code);
-  const [biz, setBiz] = useState<{ name: string; staff: Staff[] } | null>(null);
+  const [biz, setBiz] = useState<{ name: string; logo?: string | null; staff: Staff[] } | null>(null);
   const [who, setWho] = useState<Staff | null>(null);
   const [pin, setPin] = useState("");
   const [err, setErr] = useState("");
@@ -59,7 +59,7 @@ export default function Login() {
   return (
     <div className="login">
       <div className="box">
-        <div className="row"><div className="logo">{Icon.cup}</div><div><h1 style={{ fontSize: 22 }}>Cafe & Hotel</h1><div className="muted small">Staff login</div></div></div>
+        <div className="row">{biz?.logo ? <img className="outlet-logo" src={biz.logo} alt="" style={{ height: 48 }} /> : <div className="logo">{Icon.cup}</div>}<div><h1 style={{ fontSize: 22 }}>{biz?.name ?? "Cafe & Hotel"}</h1><div className="muted small">Staff login</div></div></div>
         {root && (
           <div className="col">
             {!root.list ? (
@@ -83,7 +83,7 @@ export default function Login() {
             <Field label="Business code"><input value={code} onChange={(e) => setCode(e.target.value)} autoCapitalize="none" autoFocus /></Field>
             {err && <div className="note warn"><strong>{err}</strong></div>}
             <button className="btn primary lg" type="submit">Continue</button>
-            <p className="hint">New here? <Link to="/signup">Set up your business</Link> · <button type="button" className="linkbtn" style={{ color: "var(--teal)", padding: "12px 4px" }} onClick={() => setRoot({ user: "root", pin: "" })}>Root login</button></p>
+            <p className="hint">New here? <Link to="/signup">Set up your business</Link> · <button type="button" className="linkbtn" style={{ color: "var(--teal-ink)", padding: "12px 4px" }} onClick={() => setRoot({ user: "root", pin: "" })}>Root login</button></p>
           </form>
         )}
         {!root && biz && !who && (

@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ApiError, METHOD, num, parseRs, post, rs, useAct, useGet } from "../lib";
 import { useSession } from "../session";
-import { Chip, Empty, Field, Loading, Modal } from "../ui";
+import { Empty, Field, Loading, Modal, useToast } from "../ui";
+import { MoveMergeModal, SplitModal } from "../orderops";
 import { Page } from "../shell";
 
 interface OpenBill { id: string; label: string; kind: string; state: string; total: number; minutes: number }
@@ -23,7 +24,7 @@ export default function Billing() {
   if (!open.data) return <Loading />;
 
   return (
-    <Page>
+    <Page title="Billing">
       <div className="bill-layout">
         <aside className="openbills" aria-label="Open bills">
           <h2 style={{ fontSize: 14, color: "var(--muted)", fontWeight: 600, margin: "0 0 4px" }}>Open bills ({open.data.length})</h2>
@@ -46,6 +47,7 @@ export default function Billing() {
 
 function BillView({ o, next, hotel, can, onPaid, onGone }: { o: any; next?: string; hotel: boolean; can: (p: any) => boolean; onPaid: (invoiceId: string) => void; onGone: () => void }) {
   const { outlet } = useSession();
+  const nav = useNavigate();
   const calc = o.calc;
   const [modal, setModal] = useState<null | "split" | "discount" | "void" | "move">(null);
   const qrs = useGet<Record<string, string>>("/settings/qr").data ?? {};
@@ -60,6 +62,14 @@ function BillView({ o, next, hotel, can, onPaid, onGone }: { o: any; next?: stri
   const [received, setReceived] = useState("");
   const [room, setRoom] = useState<{ reservationId: string; folio: string }>({ reservationId: "", folio: "guest" });
   const total = calc?.grandTotal ?? 0;
+  const toast = useToast();
+  const seen = useRef(total);
+  useEffect(() => {
+    if (seen.current === total) return;
+    seen.current = total;
+    setConfirmed(false);
+    toast(`Bill updated: new total ${rs(total)}`);
+  }, [total]);
 
   const payments: Pay[] = splitPay ? rows : [{ method: mode, amount: total }];
   const paid = payments.reduce((a, p) => a + p.amount, 0);
@@ -88,7 +98,7 @@ function BillView({ o, next, hotel, can, onPaid, onGone }: { o: any; next?: stri
         ) : <Empty>No items on this order yet. <Link to={`/order/${o.id}`}>Add items</Link></Empty>}
         <div className="row">
           <Link className="btn sm" to={`/order/${o.id}`} style={{ display: "inline-grid", placeItems: "center", textDecoration: "none", color: "var(--ink)" }}>Add items</Link>
-          <button className="btn sm" disabled={!calc || o.lines.length < 2} onClick={() => setModal("split")}>Split bill</button>
+          <button className="btn sm" disabled={!calc || o.lines.reduce((a: number, l: any) => a + l.qty, 0) < 2} onClick={() => setModal("split")}>Split bill</button>
           {can("bill.discount") && <button className="btn sm" disabled={!calc} onClick={() => setModal("discount")}>Discount{o.discount_kind ? " (applied)" : ""}</button>}
           <button className="btn sm" disabled={!calc} onClick={() => setModal("void")}>Void item (needs reason)</button>
           <button className="btn sm" onClick={() => setModal("move")}>Move / merge table</button>
@@ -130,7 +140,7 @@ function BillView({ o, next, hotel, can, onPaid, onGone }: { o: any; next?: stri
           {(needsCustomer) && <CustomerPick value={customer} onPick={setCustomer} />}
           {toRoom && <RoomPick value={room} onChange={setRoom} />}
           {toRoom ? (
-            <button className="btn lg" style={{ background: "var(--amber)", color: "#fff", borderColor: "var(--amber)" }} disabled={!ready || toR.isPending || !calc} onClick={() => toR.mutate(undefined)}>Charge {rs(total)} to room</button>
+            <button className="btn lg" style={{ background: "#B45309", color: "#fff", borderColor: "#B45309" }} disabled={!ready || toR.isPending || !calc} onClick={() => toR.mutate(undefined)}>Charge {rs(total)} to room</button>
           ) : (
             <button className="btn primary lg" disabled={!ready || pay.isPending || (!!pan && pan.length !== 9)} onClick={() => pay.mutate(undefined)}>{pay.isPending ? "Working…" : `Confirm ${rs(total)} and print`}</button>
           )}
@@ -139,10 +149,10 @@ function BillView({ o, next, hotel, can, onPaid, onGone }: { o: any; next?: stri
         </div>
       </section>
 
-      {modal === "split" && <SplitModal o={o} onClose={() => setModal(null)} />}
+      {modal === "split" && <SplitModal o={o} onClose={() => setModal(null)} onDone={(nid) => nav(`/billing/${nid}`)} />}
       {modal === "discount" && <DiscountModal o={o} onClose={() => setModal(null)} />}
       {modal === "void" && <VoidModal o={o} onClose={() => setModal(null)} />}
-      {modal === "move" && <MoveModal o={o} onClose={() => setModal(null)} />}
+      {modal === "move" && <MoveMergeModal o={o} onClose={() => setModal(null)} onDone={() => {}} />}
     </>
   );
 }
@@ -191,20 +201,6 @@ function RoomPick({ value, onChange }: { value: { reservationId: string; folio: 
   );
 }
 
-function SplitModal({ o, onClose }: { o: any; onClose: () => void }) {
-  const nav = useNavigate();
-  const [sel, setSel] = useState<string[]>([]);
-  const act = useAct(() => post<{ id: string }>(`/orders/${o.id}/split`, { lineIds: sel }), { ok: "Bill split", onDone: (r) => { onClose(); nav(`/billing/${r.id}`); } });
-  return (
-    <Modal title="Split bill by item" onClose={onClose}>
-      <p className="hint">Tick the items that go on a separate bill. Each bill is paid and numbered on its own.</p>
-      {o.lines.map((l: any) => <label key={l.id} className="check"><input type="checkbox" checked={sel.includes(l.id)} onChange={(e) => setSel(e.target.checked ? [...sel, l.id] : sel.filter((x) => x !== l.id))} /><span className="grow">{l.qty} × {l.name}</span><span>{rs(l.qty * l.unit_price)}</span></label>)}
-      <p className="hint">To split by amount instead, use “Mixed payment” and let each guest pay their part.</p>
-      <button className="btn primary" disabled={!sel.length || sel.length >= o.lines.length || act.isPending} onClick={() => act.mutate(undefined)}>Create separate bill</button>
-    </Modal>
-  );
-}
-
 function DiscountModal({ o, onClose }: { o: any; onClose: () => void }) {
   const [kind, setKind] = useState<"percent" | "amount">(o.discount_kind ?? "percent");
   const [val, setVal] = useState(o.discount_kind === "amount" ? String(o.discount_value / 100) : o.discount_kind === "percent" ? String(o.discount_value / 100) : "");
@@ -233,23 +229,6 @@ function VoidModal({ o, onClose }: { o: any; onClose: () => void }) {
       {line && <Field label="Reason"><select value={reason} onChange={(e) => setReason(e.target.value)}>{REASONS.map((r) => <option key={r}>{r}</option>)}</select></Field>}
       {needPin && <Field label="Manager PIN"><input type="password" inputMode="numeric" value={pin} onChange={(e) => setPin(e.target.value)} autoFocus /></Field>}
       <button className="btn danger" disabled={!line || act.isPending} onClick={() => act.mutate(undefined, { onError: (e) => { if ((e as ApiError).status === 403 && /PIN/.test(e.message)) setNeedPin(true); } })}>Void item</button>
-    </Modal>
-  );
-}
-
-function MoveModal({ o, onClose }: { o: any; onClose: () => void }) {
-  const nav = useNavigate();
-  const floor = useGet<{ tables: any[] }>("/floor");
-  const open = useGet<OpenBill[]>("/orders/open");
-  const move = useAct((tableId: string) => post(`/orders/${o.id}/move`, { tableId }), { ok: "Order moved", onDone: onClose });
-  const merge = useAct((intoOrderId: string) => post(`/orders/${o.id}/merge`, { intoOrderId }), { ok: "Orders merged", onDone: (_r) => { onClose(); nav("/billing"); } });
-  return (
-    <Modal title="Move or merge" onClose={onClose}>
-      <h3 style={{ fontSize: 15 }}>Move to a free table</h3>
-      <div className="row">{(floor.data?.tables ?? []).filter((t) => t.status === "free").map((t) => <button key={t.id} className="btn sm" onClick={() => move.mutate(t.id)}>{t.name}</button>)}</div>
-      <h3 style={{ fontSize: 15 }}>Merge into another open bill</h3>
-      <div className="col">{(open.data ?? []).filter((b) => b.id !== o.id).map((b) => <button key={b.id} className="obtn" onClick={() => merge.mutate(b.id)}><b>{b.label}</b><span className="small muted">{rs(b.total)}</span></button>)}</div>
-      <Chip kind="gray">Items already sent to the kitchen stay with their tickets</Chip>
     </Modal>
   );
 }
