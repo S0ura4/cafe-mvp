@@ -354,3 +354,4 @@ a.btn.linkish{display:inline-grid;place-items:center;text-decoration:none;color:
 .alert{flex-wrap:wrap}
 .alert .aclear{flex:1 0 100%;border:0;border-top:1px solid var(--line);border-radius:0;background:none;color:var(--ink);min-height:36px;padding:0}
 .qrcard .btn{background:#fff;color:#16181B;border-color:#C9C9C9}
+.callrow .grow{min-width:65%}
