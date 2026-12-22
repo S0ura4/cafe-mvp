@@ -77,3 +77,5 @@ export const Icon = {
   logout: svg("M10 4H5v16h5M15 8l4 4-4 4M19 12H9"),
   cup: <svg width="26" height="26" viewBox="0 0 64 64" aria-hidden="true"><path d="M16 22h24v14a10 10 0 0 1-10 10h-4a10 10 0 0 1-10-10zM40 25h4a5 5 0 0 1 0 10h-4" fill="none" stroke="#fff" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" /></svg>,
 };
+
+export const photoUrl = (id: string) => `/api/public/photo/${id}`;

@@ -275,3 +275,28 @@ describe("faster service", () => {
     expect(menu.popular.length).toBeLessThanOrEqual(8);
   });
 });
+
+describe("dish photos", () => {
+  const jpeg = "data:image/jpeg;base64," + Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]).toString("base64");
+  it("is added by a manager, seen by guests without logging in, and removable", async () => {
+    const owner = await h.login("Sourav Karki", "1111");
+    const id = item("Veg kothey momo");
+    const put = (image: string | null, token = owner) => h.api("PUT", `/menu/items/${id}/photo`, { image }, token);
+    expect((await put(jpeg, waiter)).status).toBe(403);
+    expect((await put("data:image/svg+xml;base64,PHN2Zz4=")).status).toBe(400);
+    expect((await put("data:image/png;base64," + Buffer.from("<script>").toString("base64"))).status).toBe(400);
+    expect((await put("data:image/jpeg;base64," + "/9j/".repeat(70_000))).status).toBe(400);
+    const photo = (await put(jpeg)).body.photo as string;
+    const file = await h.api("GET", `/public/photo/${photo}`);
+    expect(file.status).toBe(200);
+    expect(file.headers["content-type"]).toContain("image/jpeg");
+    expect((await h.api("GET", "/menu", undefined, waiter)).body.items.find((i: any) => i.id === id).photo).toBe(photo);
+    const slug = (await h.api("GET", "/me", undefined, owner)).body.outlets.find((o: any) => o.code === "KTM1").menu_slug;
+    // a second app has an empty 10-second menu cache
+    const fresh = await startApp();
+    expect((await fresh.api("GET", `/public/menu/${slug}`)).body.items.find((i: any) => i.id === id).photo).toBe(photo);
+    await fresh.close();
+    expect((await put(null)).status).toBe(200);
+    expect((await h.api("GET", `/public/photo/${photo}`)).status).toBe(404);
+  });
+});

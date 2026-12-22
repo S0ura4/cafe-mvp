@@ -4,10 +4,10 @@ import { MoveMergeModal, SplitModal } from "../orderops";
 import { NavButton, Shell } from "../shell";
 import { ApiError, post, rs, useAct, useGet } from "../lib";
 import { useSession } from "../session";
-import { Chip, Field, Icon, Loading, Modal, useToast } from "../ui";
+import { photoUrl, Chip, Field, Icon, Loading, Modal, useToast } from "../ui";
 
 interface Opt { id: string; kind: "variant" | "addon"; name: string; price_delta: number }
-interface Item { id: string; category_id: string; station: string; name: string; note: string | null; price: number; available: boolean; stock_qty: number | null; options: Opt[] }
+interface Item { id: string; category_id: string; station: string; name: string; note: string | null; photo: string | null; price: number; available: boolean; stock_qty: number | null; options: Opt[] }
 interface Cart { key: string; item: Item; optionIds: string[]; label: string; price: number; qty: number }
 
 const REASONS = ["Guest changed mind", "Wrong item entered", "Kitchen ran out", "Served wrong dish", "Long wait"];
@@ -108,6 +108,7 @@ export default function Order() {
           const out = !it.available || (it.stock_qty !== null && it.stock_qty <= 0);
           return (
             <div key={it.id} className={`mitem ${out ? "off" : ""}`}>
+              {it.photo && <img className="thumb" src={photoUrl(it.photo)} alt="" loading="lazy" />}
               <div className="grow">
                 <div style={{ fontWeight: 600 }}>{it.name}{it.station === "direct" && <span className="chip gray" style={{ marginLeft: 8 }}>No prep</span>}</div>
                 <div className="muted small">{it.note}{it.options.length ? " · options" : ""}</div>

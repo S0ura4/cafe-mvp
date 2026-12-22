@@ -2,10 +2,10 @@ import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { rs } from "../lib";
-import { Empty, Icon, Loading, Modal } from "../ui";
+import { Empty, Icon, Loading, Modal, photoUrl } from "../ui";
 
 interface Opt { id: string; kind: string; name: string; price_delta: number }
-interface Item { id: string; category_id: string; name: string; note: string | null; price: number; available: boolean; options: Opt[] }
+interface Item { id: string; category_id: string; name: string; note: string | null; price: number; available: boolean; photo: string | null; options: Opt[] }
 interface MenuData { name: string; address: string | null; logo: string | null; accent: string | null; categories: { id: string; name: string }[]; items: Item[] }
 interface TableInfo {
   table: string; menu: string; phone: string | null; review: string | null;
@@ -127,6 +127,7 @@ function Menu({ slug, table, cart, change }: { slug: string; table?: string; car
   const menu = useQuery<MenuData>({ queryKey: ["guest-menu", slug], refetchInterval: 60_000, queryFn: () => get<MenuData>(`/api/public/menu/${slug}`) });
   const [q, setQ] = useState("");
   const [picking, setPicking] = useState<Item | null>(null);
+  const [looking, setLooking] = useState<Item | null>(null);
   const m = menu.data;
   useEffect(() => {
     if (!m) return;
@@ -161,6 +162,7 @@ function Menu({ slug, table, cart, change }: { slug: string; table?: string; car
             const n = cart?.filter((x) => x.item.id === i.id).reduce((a, x) => a + x.qty, 0) ?? 0;
             return (
               <li key={i.id} className={i.available ? "" : "off"}>
+                {i.photo && <button className="thumb big" aria-label={`Photo of ${i.name}`} onClick={() => setLooking(i)}><img src={photoUrl(i.photo)} alt="" loading="lazy" /></button>}
                 <div className="grow">
                   <b>{i.name}</b>
                   {i.note && <div className="muted small">{i.note}</div>}
@@ -177,6 +179,7 @@ function Menu({ slug, table, cart, change }: { slug: string; table?: string; car
       ))}
       {!sections.length && <Empty>{find ? "Nothing matches that." : "The menu is being prepared."}</Empty>}
       <p className="hint">Prices in Nepali rupees. Service charge and VAT may be added to the bill.</p>
+      {looking && <Modal title={looking.name} onClose={() => setLooking(null)}><img className="dishphoto" src={photoUrl(looking.photo!)} alt={looking.name} /></Modal>}
       {picking && <Pick item={picking} onClose={() => setPicking(null)} onAdd={(ids) => add(picking, ids)} />}
     </main>
   );

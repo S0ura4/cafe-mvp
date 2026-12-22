@@ -47,7 +47,7 @@ export function cafeRoutes(app: FastifyInstance, env: Env) {
   // ---------------- menu ----------------
   route("get", "/menu", { ...M, perm: ["order.create", "menu.edit", "bill.pay", "kitchen.view"] }, async (ctx) => {
     const cats = (await ctx.db.query("SELECT * FROM menu_categories WHERE outlet_id=$1 ORDER BY sort, name", [ctx.outlet.id])).rows;
-    const items = (await ctx.db.query(`SELECT m.*, s.qty AS stock_qty FROM menu_items m LEFT JOIN stock_items s ON s.id=m.stock_item_id WHERE m.outlet_id=$1 AND m.active ORDER BY m.sort, m.name`, [ctx.outlet.id])).rows;
+    const items = (await ctx.db.query(`SELECT m.*, s.qty AS stock_qty, p.id AS photo FROM menu_items m LEFT JOIN stock_items s ON s.id=m.stock_item_id LEFT JOIN menu_photos p ON p.item_id=m.id WHERE m.outlet_id=$1 AND m.active ORDER BY m.sort, m.name`, [ctx.outlet.id])).rows;
     const opts = (await ctx.db.query("SELECT o.* FROM menu_options o JOIN menu_items m ON m.id=o.item_id WHERE m.outlet_id=$1 ORDER BY o.kind, o.price_delta", [ctx.outlet.id])).rows;
     const popular = (await ctx.db.query(`SELECT l.menu_item_id AS id FROM order_lines l JOIN orders o ON o.id=l.order_id WHERE o.outlet_id=$1 AND l.status='sent' AND l.menu_item_id IS NOT NULL AND l.created_at > now() - interval '30 days' GROUP BY 1 ORDER BY sum(l.qty) DESC LIMIT 8`, [ctx.outlet.id])).rows.map((r: any) => r.id as string);
     return { popular, categories: cats, items: items.map((i: any) => ({ ...i, options: opts.filter((o: any) => o.item_id === i.id) })) };
@@ -112,6 +112,27 @@ export function cafeRoutes(app: FastifyInstance, env: Env) {
     if (!r.rowCount) throw notFound("Item not found");
     await audit(ctx, available ? "menu.item_available" : "menu.item_unavailable", "menu_item", id, null, { available });
     ctx.emit("menu");
+  });
+  // raster images only, checked by their first bytes: the file is served back to anyone who scans the menu
+  route("put", "/menu/items/:id/photo", { ...M, perm: "menu.edit" }, async (ctx, req) => {
+    const id = (req.params as { id: string }).id;
+    const { image } = z.object({ image: z.string().max(280_000, "That picture is too large").nullable() }).parse(req.body);
+    if (!(await ctx.db.query("SELECT 1 FROM menu_items WHERE id=$1 AND outlet_id=$2 AND active", [id, ctx.outlet.id])).rowCount) throw notFound("Item not found");
+    let file: { mime: string; data: Buffer } | null = null;
+    if (image !== null) {
+      const m = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/]+=*)$/.exec(image);
+      if (!m) throw bad("Use a JPG, PNG or WebP picture");
+      const data = Buffer.from(m[2]!, "base64");
+      const magic = { "image/jpeg": "ffd8ff", "image/png": "89504e47", "image/webp": "52494646" }[m[1] as "image/jpeg"];
+      if (!data.toString("hex", 0, 4).startsWith(magic)) throw bad("That file is not a picture");
+      if (data.length > 200_000) throw bad("That picture is too large");
+      file = { mime: m[1]!, data };
+    }
+    await ctx.db.query("DELETE FROM menu_photos WHERE item_id=$1", [id]);
+    const photo = file ? (await ctx.db.query("INSERT INTO menu_photos (tenant_id,item_id,mime,data) VALUES ($1,$2,$3,$4) RETURNING id", [ctx.tenantId, id, file.mime, file.data])).rows[0].id : null;
+    await audit(ctx, photo ? "menu.item_photo" : "menu.item_photo_removed", "menu_item", id, null, null);
+    ctx.emit("menu");
+    return { photo };
   });
   // the one setting staff change in a hurry, without opening the whole item
   route("post", "/menu/items/:id/station", { ...M, perm: "menu.edit" }, async (ctx, req) => {

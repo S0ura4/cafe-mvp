@@ -1,11 +1,11 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { parseRs, post, rs, useAct, useGet } from "../lib";
-import { Chip, Empty, Field, Loading, Modal, useToast } from "../ui";
+import { Chip, Empty, Field, Loading, Modal, useToast, photoUrl } from "../ui";
 import { Page } from "../shell";
 
 interface Opt { kind: "variant" | "addon"; name: string; price_delta: number }
-interface Item { id: string; category_id: string; name: string; note: string | null; price: number; price_includes_tax: boolean; station: string; available: boolean; vatable: boolean; service_chargeable: boolean; stock_item_id: string | null; options: Opt[] }
+interface Item { id: string; category_id: string; name: string; note: string | null; price: number; price_includes_tax: boolean; station: string; available: boolean; vatable: boolean; service_chargeable: boolean; stock_item_id: string | null; photo: string | null; options: Opt[] }
 
 export default function Menu() {
   const m = useGet<{ categories: { id: string; name: string }[]; items: Item[] }>("/menu");
@@ -17,6 +17,7 @@ export default function Menu() {
   const addCat = useAct(() => post("/menu/categories", { name: newCat }), { ok: "Category added", onDone: () => setNewCat("") });
   const delCat = useAct((id: string) => post(`/menu/categories/${id}`, {}, "DELETE"), { ok: "Category removed" });
   const move = useAct((v: { id: string; station: string }) => post(`/menu/items/${v.id}/station`, { station: v.station }), { ok: "Saved" });
+  const photo = useAct(async (b: { id: string; file: File | null }) => post(`/menu/items/${b.id}/photo`, { image: b.file ? await squareJpeg(b.file) : null }, "PUT"), { ok: "Photo updated" });
   const delItem = useAct((id: string) => post(`/menu/items/${id}`, {}, "DELETE"), { ok: "Item removed from the menu" });
   if (!m.data) return <Loading />;
   const cur = cat ?? m.data.categories[0]?.id;
@@ -34,7 +35,13 @@ export default function Menu() {
             <thead><tr><th>Item</th><th>Goes to</th><th className="num">Price</th><th>Options</th><th>Available</th><th /></tr></thead>
             <tbody>{items.map((i) => (
               <tr key={i.id}>
-                <td><b>{i.name}</b><div className="muted small">{i.note}</div></td>
+                <td><div className="dish">
+                  <label className="thumb add" aria-label={`${i.photo ? "Change" : "Add"} photo of ${i.name}`}>
+                    {i.photo ? <img src={photoUrl(i.photo)} alt="" loading="lazy" /> : <span>+ Photo</span>}
+                    <input type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) photo.mutate({ id: i.id, file: f }); }} />
+                  </label>
+                  <div><b>{i.name}</b><div className="muted small">{i.note}</div>{i.photo && <button className="linkbtn" onClick={() => photo.mutate({ id: i.id, file: null })}>Remove photo</button>}</div>
+                </div></td>
                 <td data-label="Goes to"><select className="goesto" aria-label={`${i.name} goes to`} value={i.station} onChange={(e) => move.mutate({ id: i.id, station: e.target.value })}><option value="kitchen">Kitchen</option><option value="bar">Bar</option><option value="direct">No prep</option></select></td>
                 <td className="num" data-label="Price">{rs(i.price)}{i.price_includes_tax && <div className="tiny muted">tax incl.</div>}</td>
                 <td className="small" data-label="Options">{i.options.length ? i.options.map((o) => o.name).join(", ") : "—"}</td>
@@ -106,4 +113,15 @@ function ImportModal({ onClose }: { onClose: () => void }) {
       <button className="btn primary" disabled={!csv.trim() || act.isPending} onClick={() => act.mutate(undefined)}>Import</button>
     </Modal>
   );
+}
+
+/** A phone photo is several megabytes: keep the middle square at 640 px, which is plenty for a menu. */
+async function squareJpeg(file: File) {
+  const img = await createImageBitmap(file).catch(() => { throw new Error("Could not open that picture. Try a JPG or PNG."); });
+  const side = Math.min(img.width, img.height), size = Math.min(640, side);
+  const c = document.createElement("canvas");
+  c.width = c.height = size;
+  c.getContext("2d")!.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, size, size);
+  const out = c.toDataURL("image/jpeg", 0.82);
+  return out.length < 260_000 ? out : c.toDataURL("image/jpeg", 0.6);
 }
