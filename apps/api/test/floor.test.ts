@@ -46,6 +46,17 @@ describe("no-prep items", () => {
   });
 });
 
+describe("changing where an item goes", () => {
+  it("takes effect on the next order, and only menu editors may do it", async () => {
+    const manager = await h.login("Maya Lama", "2222");
+    const coke = item("Coke 250 ml");
+    expect((await h.api("POST", `/menu/items/${coke}/station`, { station: "direct" }, waiter)).status).toBe(403);
+    expect((await h.api("POST", `/menu/items/${coke}/station`, { station: "direct" }, manager)).status).toBe(200);
+    const [t] = await freeTables();
+    expect((await openAt(t.id, [["Coke 250 ml", 1]])).sent.toPrepare).toBe(0);
+  });
+});
+
 describe("merge and split", () => {
   it("merges several tables into one bill and frees the rest", async () => {
     const [a, b, c] = await freeTables();
@@ -113,5 +124,32 @@ describe("delay alerts", () => {
     expect((await alerts(id))[0]).toMatchObject({ level: 1, mine: false });
     const mine = (await h.api("GET", "/alerts", undefined, waiter)).body.find((a: any) => a.orderId === id);
     expect(mine.mine).toBe(true);
+  });
+});
+
+describe("guest menu", () => {
+  const slug = async () => (await h.api("GET", "/me", undefined, waiter)).body.outlets.find((o: any) => o.code === "KTM1").menu_slug as string;
+  it("is readable without logging in and leaks nothing internal", async () => {
+    const r = await h.api("GET", `/public/menu/${await slug()}`);
+    expect(r.status).toBe(200);
+    expect(r.body.items.length).toBeGreaterThan(5);
+    const text = JSON.stringify(r.body);
+    for (const secret of ["stock_qty", "tenant_id", "pin_hash", "Sita Gurung", "cost"]) expect(text).not.toContain(secret);
+  });
+  it("cannot be written to, and an unknown link finds nothing", async () => {
+    expect((await h.api("POST", `/public/menu/${await slug()}`, {})).status).toBe(404);
+    expect((await h.api("GET", "/public/menu/himal")).status).toBe(404);
+  });
+  it("leaves hidden categories out", async () => {
+    const manager = await h.login("Maya Lama", "2222");
+    const counter = menu.categories.find((c: any) => c.name === "Counter").id;
+    expect((await h.api("POST", `/menu/categories/${counter}/guest`, { visible: false }, waiter)).status).toBe(403);
+    expect((await h.api("POST", `/menu/categories/${counter}/guest`, { visible: false }, manager)).status).toBe(200);
+    // a second app instance has an empty cache, like the next request after it expires
+    const other = await startApp();
+    const body = (await other.api("GET", `/public/menu/${await slug()}`)).body;
+    await other.close();
+    expect(body.categories.map((c: any) => c.name)).not.toContain("Counter");
+    expect(body.items.map((i: any) => i.name)).not.toContain("Surya cigarette");
   });
 });

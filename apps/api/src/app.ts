@@ -9,6 +9,7 @@ import { cafeRoutes } from "./routes/cafe.js";
 import { billingRoutes } from "./routes/billing.js";
 import { reportRoutes } from "./routes/reports.js";
 import { hotelRoutes } from "./routes/hotel.js";
+import { publicRoutes } from "./routes/public.js";
 
 export async function buildApp(pool: Pool, rt: Realtime = { emit() {} }) {
   const app = Fastify({ logger: process.env.NODE_ENV === "test" ? false : { level: "warn" } });
@@ -35,6 +36,7 @@ export async function buildApp(pool: Pool, rt: Realtime = { emit() {} }) {
     billingRoutes(api, env);
     reportRoutes(api, env);
     hotelRoutes(api, env);
+    publicRoutes(api, env);
   }, { prefix: "/api" });
   return app;
 }

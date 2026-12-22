@@ -59,6 +59,14 @@ export function cafeRoutes(app: FastifyInstance, env: Env) {
     await audit(ctx, "menu.category_created", "menu_category", id, null, b);
     return { id };
   });
+  route("post", "/menu/categories/:id/guest", { ...M, perm: "menu.edit" }, async (ctx, req) => {
+    const id = (req.params as { id: string }).id;
+    const { visible } = z.object({ visible: z.boolean() }).parse(req.body);
+    const r = await ctx.db.query("UPDATE menu_categories SET guest_visible=$1 WHERE id=$2 AND outlet_id=$3", [visible, id, ctx.outlet.id]);
+    if (!r.rowCount) throw notFound("Category not found");
+    await audit(ctx, "menu.category_guest", "menu_category", id, null, { visible });
+    ctx.emit("menu");
+  });
   route("delete", "/menu/categories/:id", { ...M, perm: "menu.edit" }, async (ctx, req) => {
     const id = (req.params as { id: string }).id;
     const n = (await ctx.db.query("SELECT count(*)::int AS n FROM menu_items WHERE category_id=$1 AND active", [id])).rows[0].n;
@@ -101,6 +109,15 @@ export function cafeRoutes(app: FastifyInstance, env: Env) {
     const { available } = z.object({ available: z.boolean() }).parse(req.body);
     await ctx.db.query("UPDATE menu_items SET available=$1 WHERE id=$2", [available, id]);
     await audit(ctx, available ? "menu.item_available" : "menu.item_unavailable", "menu_item", id, null, { available });
+    ctx.emit("menu");
+  });
+  // the one setting staff change in a hurry, without opening the whole item
+  route("post", "/menu/items/:id/station", { ...M, perm: "menu.edit" }, async (ctx, req) => {
+    const id = (req.params as { id: string }).id;
+    const { station } = z.object({ station: z.enum(["kitchen", "bar", "direct"]) }).parse(req.body);
+    const r = await ctx.db.query("UPDATE menu_items SET station=$1 WHERE id=$2 AND outlet_id=$3 AND active", [station, id, ctx.outlet.id]);
+    if (!r.rowCount) throw notFound("Item not found");
+    await audit(ctx, "menu.item_station", "menu_item", id, null, { station });
     ctx.emit("menu");
   });
   route("delete", "/menu/items/:id", { ...M, perm: "menu.edit" }, async (ctx, req) => {

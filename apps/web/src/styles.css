@@ -289,3 +289,38 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 /* toasts never sit on the order's send button; long labels wrap inside the drawer */
 body:has(.phone footer) .toasts{bottom:auto;top:calc(72px + env(safe-area-inset-top))}
 .dr .btn{white-space:normal;height:auto;min-height:44px;padding-block:8px;flex:none}
+
+/* ---------- tables on a phone ---------- */
+.goesto{width:auto;min-width:130px}
+@media (max-width:760px){
+  /* action buttons stay in view while the other columns scroll */
+  .tablewrap table:not(.stack) td:last-child:has(button){position:sticky;right:0;background:var(--card)}
+  .stack thead{display:none}
+  .stack,.stack tbody,.stack td{display:block;width:100%}
+  .stack tr{display:flex;flex-direction:column;padding:10px 0;border-bottom:1px solid var(--line)}
+  .stack td{border:0;padding:4px 0;text-align:left!important}
+  .stack td[data-label]{display:flex;justify-content:space-between;align-items:center;gap:12px}
+  .stack td[data-label]::before{content:attr(data-label);color:var(--muted);font-size:13px}
+  .stack td:last-child{display:flex;gap:8px}
+  .stack td:last-child .btn{flex:1;height:44px}
+}
+
+/* ---------- guest menu and its QR ---------- */
+a.btn.linkish{display:inline-grid;place-items:center;text-decoration:none;color:var(--ink)}
+.guest{max-width:640px;margin:0 auto;padding:16px 16px max(32px,env(safe-area-inset-bottom))}
+.guest header{display:flex;gap:12px;align-items:center;margin-bottom:12px}
+.guest header .outlet-logo{height:56px}
+.guest h1{font-size:24px}
+.gbar{position:sticky;top:0;z-index:5;background:var(--bg);padding:8px 0;display:flex;flex-direction:column;gap:8px}
+.gbar nav{display:flex;gap:8px;overflow-x:auto}
+.gbar .cat{flex:none}
+.guest section{scroll-margin-top:120px;margin-top:20px}
+.guest h2{font-size:18px;margin-bottom:4px;color:var(--teal-ink)}
+.guest ul{list-style:none;margin:0;padding:0}
+.guest li{display:flex;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.guest li.off{opacity:.55}
+.guest .price{display:flex;flex-direction:column;align-items:flex-end;gap:4px;font-weight:700;white-space:nowrap}
+.guest .hint{margin-top:24px}
+.qrcard{background:#fff;color:#16181B;border-radius:18px;padding:24px;display:flex;flex-direction:column;align-items:center;gap:10px;width:100%;max-width:360px;margin:0 auto;text-align:center}
+.qrcard .qr{width:100%;max-width:280px}
+.qrcard .outlet-logo{height:64px}

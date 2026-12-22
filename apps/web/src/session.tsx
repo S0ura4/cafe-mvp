@@ -5,7 +5,7 @@ import type { Perm } from "@app/shared";
 import { api, qc, store } from "./lib";
 import { Loading } from "./ui";
 
-export interface Outlet { id: string; name: string; code: string; cafe_enabled: boolean; hotel_enabled: boolean; business_date: string; service_charge_bp: number; vat_bp: number; void_limit: number; exchange_rate: number; address?: string; accent?: string | null; late_after_min: number; logo?: string | null }
+export interface Outlet { id: string; name: string; code: string; cafe_enabled: boolean; hotel_enabled: boolean; business_date: string; service_charge_bp: number; vat_bp: number; void_limit: number; exchange_rate: number; address?: string; accent?: string | null; late_after_min: number; logo?: string | null; menu_slug: string }
 export interface Me {
   user: { id: string; name: string; role: string; outlet_id: string | null };
   perms: Perm[];

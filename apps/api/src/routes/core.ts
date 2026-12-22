@@ -113,7 +113,7 @@ export function coreRoutes(app: FastifyInstance, env: Env) {
   // ---------- me ----------
   route("get", "/me", {}, async (ctx) => {
     const tenant = (await ctx.db.query("SELECT id,name,pan,vat_registered,address,plan,trial_ends_at,paid_until,code FROM tenants")).rows[0];
-    const outlets = (await ctx.db.query("SELECT id,name,code,cafe_enabled,hotel_enabled,business_date,service_charge_bp,vat_bp,void_limit,exchange_rate,address,accent,late_after_min,logo FROM outlets ORDER BY name")).rows;
+    const outlets = (await ctx.db.query("SELECT id,name,code,cafe_enabled,hotel_enabled,business_date,service_charge_bp,vat_bp,void_limit,exchange_rate,address,accent,late_after_min,logo,menu_slug FROM outlets ORDER BY name")).rows;
     const me = (await ctx.db.query("SELECT id,name,role,outlet_id FROM users WHERE id=$1", [ctx.userId])).rows[0];
     const until = [tenant.trial_ends_at, tenant.paid_until].filter(Boolean).sort().pop() ?? null;
     const visible = me.outlet_id ? outlets.filter((o: { id: string }) => o.id === me.outlet_id) : outlets;

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { parseRs, post, rs, useAct, useGet } from "../lib";
 import { Chip, Empty, Field, Loading, Modal, useToast } from "../ui";
 import { Page } from "../shell";
@@ -15,27 +16,28 @@ export default function Menu() {
   const toggle = useAct((v: { id: string; available: boolean }) => post(`/menu/items/${v.id}/availability`, { available: v.available }));
   const addCat = useAct(() => post("/menu/categories", { name: newCat }), { ok: "Category added", onDone: () => setNewCat("") });
   const delCat = useAct((id: string) => post(`/menu/categories/${id}`, {}, "DELETE"), { ok: "Category removed" });
+  const move = useAct((v: { id: string; station: string }) => post(`/menu/items/${v.id}/station`, { station: v.station }), { ok: "Saved" });
   const delItem = useAct((id: string) => post(`/menu/items/${id}`, {}, "DELETE"), { ok: "Item removed from the menu" });
   if (!m.data) return <Loading />;
   const cur = cat ?? m.data.categories[0]?.id;
   const items = m.data.items.filter((i) => i.category_id === cur);
   return (
     <Page>
-      <div className="row sp"><h1 style={{ fontSize: 24 }}>Menu</h1><div className="row"><button className="btn" onClick={() => setImp(true)}>Import from Excel / CSV</button><button className="btn primary" onClick={() => setEdit({ category_id: cur, station: "kitchen", vatable: true, service_chargeable: true, options: [] })}>+ Add item</button></div></div>
+      <div className="row sp"><h1 style={{ fontSize: 24 }}>Menu</h1><div className="row"><Link className="btn linkish" to="/qr-menu">Guest QR menu</Link><button className="btn" onClick={() => setImp(true)}>Import from Excel / CSV</button><button className="btn primary" onClick={() => setEdit({ category_id: cur, station: "kitchen", vatable: true, service_chargeable: true, options: [] })}>+ Add item</button></div></div>
       <div className="row"><div className="tabs">{m.data.categories.map((c) => <button key={c.id} className={`tab ${c.id === cur ? "on" : ""}`} onClick={() => setCat(c.id)}>{c.name} ({m.data!.items.filter((i) => i.category_id === c.id).length})</button>)}</div>
         <input style={{ maxWidth: 180 }} placeholder="New category" value={newCat} onChange={(e) => setNewCat(e.target.value)} aria-label="New category" /><button className="btn sm" disabled={!newCat} onClick={() => addCat.mutate(undefined)}>Add</button>
         {cur && !items.length && <button className="btn sm danger" onClick={() => delCat.mutate(cur)}>Remove empty category</button>}
       </div>
       <div className="card">
         {!items.length ? <Empty>No items in this category.</Empty> : (
-          <div className="tablewrap"><table>
-            <thead><tr><th>Item</th><th>Station</th><th className="num">Price</th><th>Options</th><th>Available</th><th /></tr></thead>
+          <div className="tablewrap"><table className="stack">
+            <thead><tr><th>Item</th><th>Goes to</th><th className="num">Price</th><th>Options</th><th>Available</th><th /></tr></thead>
             <tbody>{items.map((i) => (
               <tr key={i.id}>
                 <td><b>{i.name}</b><div className="muted small">{i.note}</div></td>
-                <td>{i.station === "bar" ? "Bar" : i.station === "direct" ? "No prep" : "Kitchen"}</td>
-                <td className="num">{rs(i.price)}{i.price_includes_tax && <div className="tiny muted">tax incl.</div>}</td>
-                <td className="small">{i.options.length ? i.options.map((o) => o.name).join(", ") : "—"}</td>
+                <td data-label="Goes to"><select className="goesto" aria-label={`${i.name} goes to`} value={i.station} onChange={(e) => move.mutate({ id: i.id, station: e.target.value })}><option value="kitchen">Kitchen</option><option value="bar">Bar</option><option value="direct">No prep</option></select></td>
+                <td className="num" data-label="Price">{rs(i.price)}{i.price_includes_tax && <div className="tiny muted">tax incl.</div>}</td>
+                <td className="small" data-label="Options">{i.options.length ? i.options.map((o) => o.name).join(", ") : "—"}</td>
                 <td><label className="check"><input type="checkbox" aria-label={`${i.name} available`} checked={i.available} onChange={(e) => toggle.mutate({ id: i.id, available: e.target.checked })} />{i.available ? "On sale" : <Chip kind="gray">Unavailable</Chip>}</label></td>
                 <td className="right nowrap"><button className="btn sm" onClick={() => setEdit(i)}>Edit</button> <button className="btn sm danger" onClick={() => delItem.mutate(i.id)}>Remove</button></td>
               </tr>))}</tbody>
