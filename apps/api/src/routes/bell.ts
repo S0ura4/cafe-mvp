@@ -50,7 +50,7 @@ export function bellRoutes(app: FastifyInstance, env: Env) {
         if (kind === "bill" && open.kind !== "bill") { await db.query("UPDATE table_calls SET kind='bill' WHERE table_id=$1 AND answered_at IS NULL AND kind<>'order'", [t.table_id]); return "changed"; }
         return null;
       }
-      if ((await db.query("SELECT 1 FROM table_calls WHERE table_id=$1 AND kind<>'order' AND created_at > now() - interval '20 seconds'", [t.table_id])).rowCount) throw new HttpError(429, "Staff were just called. Please give them a moment.");
+      if ((await db.query("SELECT 1 FROM table_calls WHERE table_id=$1 AND kind=$2 AND created_at > now() - interval '20 seconds'", [t.table_id, kind])).rowCount) throw new HttpError(429, "Staff were just called. Please give them a moment.");
       const id = uuidv7();
       const r = await db.query("INSERT INTO table_calls (id,tenant_id,outlet_id,table_id,kind) VALUES ($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING", [id, t.tenant_id, t.outlet_id, t.table_id, kind]);
       return r.rowCount ? id : null;

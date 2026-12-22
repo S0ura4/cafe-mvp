@@ -173,7 +173,7 @@ describe("table bell", () => {
     expect(await ringing(waiter)).toHaveLength(0);
     expect((await h.api("GET", `/public/table/${t.qr_slug}`)).body.call).toMatchObject({ answered: true });
     // straight after being answered it cannot be hammered again
-    expect((await h.api("POST", `/public/table/${t.qr_slug}/call`, { kind: "bill" })).status).toBe(429);
+    expect((await h.api("POST", `/public/table/${t.qr_slug}/call`, { kind: "waiter" })).status).toBe(429);
   });
   it("takes nothing but the three requests, and a replaced code stops working", async () => {
     const t = (await codes()).find((x) => x.name === "BELL2")!;
@@ -202,6 +202,10 @@ describe("bill after a bell", () => {
     const calls = (await h.api("GET", "/alerts", undefined, waiter)).body.filter((a: any) => a.table === "BL1");
     expect(calls).toHaveLength(1);
     expect(calls[0].items).toBe("Asking for the bill");
+    // answered within seconds: the bill can be asked again only after the cooldown, a waiter at once
+    await h.api("POST", `/calls/${calls[0].id}/answer`, {}, waiter);
+    expect((await h.api("POST", `/public/table/${code}/call`, { kind: "bill" })).status).toBe(429);
+    expect((await h.api("POST", `/public/table/${code}/call`, { kind: "water" })).status).toBe(200);
   });
 });
 
