@@ -324,3 +324,33 @@ a.btn.linkish{display:inline-grid;place-items:center;text-decoration:none;color:
 .qrcard{background:#fff;color:#16181B;border-radius:18px;padding:24px;display:flex;flex-direction:column;align-items:center;gap:10px;width:100%;max-width:360px;margin:0 auto;text-align:center}
 .qrcard .qr{width:100%;max-width:280px}
 .qrcard .outlet-logo{height:64px}
+
+/* ---------- table bell ---------- */
+.guest.at-table{padding-bottom:96px}
+.phonelink{display:flex;gap:8px;justify-content:center;align-items:center;min-height:32px;font-weight:600;color:var(--teal-ink)}
+.callrow{display:flex;gap:10px;align-items:center;margin:0 16px;padding:10px 12px;border:2px solid var(--warn);background:var(--amber-bg);border-radius:14px}
+.tcard.calling{border-color:var(--warn);box-shadow:0 0 0 3px var(--warn)}
+.alert.call{border-color:var(--warn);background:var(--amber-bg)}.alert.call .ai{color:var(--amber-ink)}
+.qrgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:16px}
+@media print{.qrgrid{grid-template-columns:repeat(2,1fr)}.qrgrid .qrcard{break-inside:avoid;border:1px dashed #999;border-radius:8px}}
+
+.gtabs{position:fixed;bottom:0;left:0;right:0;z-index:10;display:grid;grid-template-columns:repeat(4,1fr);background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+.gtabs button{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;height:64px;background:none;border:0;font-size:12px;font-weight:600;color:var(--muted)}
+.gtabs button.on{color:var(--teal-ink);box-shadow:inset 0 3px 0 var(--teal)}
+.gtabs .badge{top:6px;right:calc(50% - 26px)}
+.bigbell{align-self:center;width:200px;height:200px;border-radius:50%;border:0;background:var(--teal);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;font-size:19px;font-weight:700;margin:24px 0}
+.bigbell .ic{width:64px;height:64px}
+.bigbell:active{background:var(--teal-d)}
+.bigbell:disabled{opacity:.5}
+.callitems{display:block;font-size:13px;color:var(--muted)}
+.callrow{flex-wrap:wrap}
+
+/* ---------- remarks ---------- */
+.stars{display:flex;justify-content:center;gap:4px}
+.stars button{width:52px;height:52px;border:0;background:none;font-size:40px;line-height:1;color:var(--line)}
+.stars button.on{color:var(--warn)}
+.starline{color:var(--warn);font-size:18px;letter-spacing:2px}
+
+.alert{flex-wrap:wrap}
+.alert .aclear{flex:1 0 100%;border:0;border-top:1px solid var(--line);border-radius:0;background:none;color:var(--ink);min-height:36px;padding:0}
+.qrcard .btn{background:#fff;color:#16181B;border-color:#C9C9C9}

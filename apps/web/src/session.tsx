@@ -3,9 +3,10 @@ import { useQuery } from "@tanstack/react-query";
 import { io } from "socket.io-client";
 import type { Perm } from "@app/shared";
 import { api, qc, store } from "./lib";
+import { disablePush, enablePush } from "./push";
 import { Loading } from "./ui";
 
-export interface Outlet { id: string; name: string; code: string; cafe_enabled: boolean; hotel_enabled: boolean; business_date: string; service_charge_bp: number; vat_bp: number; void_limit: number; exchange_rate: number; address?: string; accent?: string | null; late_after_min: number; logo?: string | null; menu_slug: string }
+export interface Outlet { id: string; name: string; code: string; cafe_enabled: boolean; hotel_enabled: boolean; business_date: string; service_charge_bp: number; vat_bp: number; void_limit: number; exchange_rate: number; address?: string; accent?: string | null; late_after_min: number; logo?: string | null; menu_slug: string; guest_phone?: string | null; review_url?: string | null }
 export interface Me {
   user: { id: string; name: string; role: string; outlet_id: string | null };
   perms: Perm[];
@@ -41,10 +42,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return () => { clearTimeout(t); document.removeEventListener("visibilitychange", wake); window.removeEventListener("online", wake); s.close(); };
   }, [outlet?.id]);
 
+  useEffect(() => { if (me) enablePush().catch(() => {}); }, [me?.user.id]);
+
   if (!store.token) return <>{children}</>;
   if (q.isLoading || !me || !outlet) return q.isError ? <div className="empty">Could not load your account. <button className="btn" onClick={() => { store.token = null; location.href = "/login"; }}>Log in again</button></div> : <Loading />;
   const can = (p: Perm | Perm[]) => (Array.isArray(p) ? p : [p]).some((x) => me.perms.includes(x));
-  return <Ctx.Provider value={{ me, outlet, can, setOutlet: (id) => { store.outlet = id; qc.clear(); location.reload(); }, logout: () => { store.token = null; store.outlet = null; qc.clear(); location.href = "/login"; }, live }}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={{ me, outlet, can, setOutlet: (id) => { store.outlet = id; qc.clear(); location.reload(); }, logout: async () => { await Promise.race([disablePush().catch(() => {}), new Promise((r) => setTimeout(r, 1500))]); store.token = null; store.outlet = null; qc.clear(); location.href = "/login"; }, live }}>{children}</Ctx.Provider>;
 }
 
 export function homeFor(role: string, outlet: Outlet) {

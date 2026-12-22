@@ -153,3 +153,107 @@ describe("guest menu", () => {
     expect(body.items.map((i: any) => i.name)).not.toContain("Surya cigarette");
   });
 });
+
+describe("table bell", () => {
+  beforeAll(async () => {
+    const owner = await h.login("Sourav Karki", "1111");
+    const areaId = (await h.api("POST", "/floor/areas", { name: "Bell area" }, owner)).body.id;
+    for (const name of ["BELL1", "BELL2"]) await h.api("POST", "/floor/tables", { areaId, name }, owner);
+  });
+  const codes = async () => (await h.api("GET", "/floor/qr", undefined, await h.login("Maya Lama", "2222"))).body as { id: string; name: string; qr_slug: string }[];
+  const ringing = async (who: string) => (await h.api("GET", "/alerts", undefined, who)).body.filter((a: any) => a.status === "call");
+  it("rings once however often it is pressed, and reaches the floor", async () => {
+    const t = (await codes()).find((x) => x.name === "BELL1")!;
+    for (let i = 0; i < 3; i++) expect((await h.api("POST", `/public/table/${t.qr_slug}/call`, { kind: "waiter" })).status).toBe(200);
+    const calls = await ringing(waiter);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toMatchObject({ table: "BELL1", unassigned: true, level: 0 });
+    expect((await h.api("POST", `/calls/${calls[0].id}/answer`, {}, kitchen)).status).toBe(403);
+    expect((await h.api("POST", `/calls/${calls[0].id}/answer`, {}, waiter)).status).toBe(200);
+    expect(await ringing(waiter)).toHaveLength(0);
+    expect((await h.api("GET", `/public/table/${t.qr_slug}`)).body.call).toMatchObject({ answered: true });
+    // straight after being answered it cannot be hammered again
+    expect((await h.api("POST", `/public/table/${t.qr_slug}/call`, { kind: "bill" })).status).toBe(429);
+  });
+  it("takes nothing but the three requests, and a replaced code stops working", async () => {
+    const t = (await codes()).find((x) => x.name === "BELL2")!;
+    expect((await h.api("POST", `/public/table/${t.qr_slug}/call`, { kind: "free text" })).status).toBe(400);
+    const manager = await h.login("Maya Lama", "2222");
+    expect((await h.api("POST", `/floor/tables/${t.id}/qr-reset`, {}, waiter)).status).toBe(403);
+    expect((await h.api("POST", `/floor/tables/${t.id}/qr-reset`, {}, manager)).status).toBe(200);
+    expect((await h.api("GET", `/public/table/${t.qr_slug}`)).status).toBe(404);
+  });
+  it("only accepts real push services", async () => {
+    const keys = { p256dh: "B".repeat(60), auth: "a".repeat(20) };
+    expect((await h.api("POST", "/push/subscribe", { endpoint: "http://127.0.0.1:5432/x", keys }, waiter)).status).toBe(400);
+    expect((await h.api("POST", "/push/subscribe", { endpoint: "https://fcm.googleapis.com/fcm/send/abc", keys }, waiter)).status).toBe(200);
+    expect((await h.api("GET", "/push/key", undefined, waiter)).body.key.length).toBeGreaterThan(40);
+  });
+});
+
+describe("bill after a bell", () => {
+  it("turns the ringing call into a bill request instead of dropping it", async () => {
+    const owner = await h.login("Sourav Karki", "1111");
+    const areaId = (await h.api("POST", "/floor/areas", { name: "Bill area" }, owner)).body.id;
+    await h.api("POST", "/floor/tables", { areaId, name: "BL1" }, owner);
+    const code = (await h.api("GET", "/floor/qr", undefined, owner)).body.find((x: any) => x.name === "BL1").qr_slug;
+    await h.api("POST", `/public/table/${code}/call`, { kind: "waiter" });
+    await h.api("POST", `/public/table/${code}/call`, { kind: "bill" });
+    const calls = (await h.api("GET", "/alerts", undefined, waiter)).body.filter((a: any) => a.table === "BL1");
+    expect(calls).toHaveLength(1);
+    expect(calls[0].items).toBe("Asking for the bill");
+  });
+});
+
+describe("ordering from the table", () => {
+  it("reaches the kitchen only after staff accept it, at the menu price", async () => {
+    const owner = await h.login("Sourav Karki", "1111");
+    const areaId = (await h.api("POST", "/floor/areas", { name: "Order area" }, owner)).body.id;
+    await h.api("POST", "/floor/tables", { areaId, name: "QR1" }, owner);
+    const code = (await h.api("GET", "/floor/qr", undefined, owner)).body.find((t: any) => t.name === "QR1").qr_slug;
+    const place = () => h.api("POST", `/public/table/${code}/order`, { lines: [{ menuItemId: item("Veg kothey momo"), qty: 2, price: 1 }] });
+    expect((await place()).status).toBe(200);
+    expect((await place()).status).toBe(429);
+    const view = async () => (await h.api("GET", `/public/table/${code}`)).body;
+    expect((await view()).order.status).toBe("waiting");
+    expect((await view()).bills).toHaveLength(0);
+    const call = (await h.api("GET", "/alerts", undefined, waiter)).body.find((a: any) => a.table === "QR1");
+    expect(call).toMatchObject({ status: "call", order: true, items: "2 × Veg kothey momo" });
+    // a bell can ring while an order waits
+    expect((await h.api("POST", `/public/table/${code}/call`, { kind: "water" })).status).toBe(200);
+    expect((await h.api("POST", `/calls/${call.id}/accept`, {}, kitchen)).status).toBe(403);
+    const ok = await h.api("POST", `/calls/${call.id}/accept`, {}, waiter);
+    expect(ok.status).toBe(200);
+    expect((await h.api("POST", `/calls/${call.id}/accept`, {}, waiter)).status).toBe(400);
+    expect((await order(ok.body.orderId)).lines[0]).toMatchObject({ qty: 2, unit_price: 20000 });
+    const after = await view();
+    expect(after.order.status).toBe("accepted");
+    expect(after.bills[0].total).toBeGreaterThan(40000);
+    expect(JSON.stringify(after)).not.toContain("Anish");
+  });
+});
+
+describe("guest remarks", () => {
+  it("are taken during a visit, once, and only managers read them", async () => {
+    const owner = await h.login("Sourav Karki", "1111");
+    const areaId = (await h.api("POST", "/floor/areas", { name: "Remark area" }, owner)).body.id;
+    await h.api("POST", "/floor/tables", { areaId, name: "FB1" }, owner);
+    const t = (await h.api("GET", "/floor/qr", undefined, owner)).body.find((x: any) => x.name === "FB1");
+    const leave = (rating: number) => h.api("POST", `/public/table/${t.qr_slug}/feedback`, { rating, comment: "Tasty momo" });
+    expect((await leave(5)).status).toBe(400); // nobody has eaten at this table
+    await openAt(t.id, [["Veg kothey momo", 1]]);
+    expect((await leave(9)).status).toBe(400);
+    expect((await leave(4)).status).toBe(200);
+    expect((await leave(1)).status).toBe(429);
+    expect((await h.api("GET", "/feedback", undefined, waiter)).status).toBe(403);
+    expect((await h.api("GET", "/feedback", undefined, owner)).body.rows[0]).toMatchObject({ table_name: "FB1", rating: 4 });
+  });
+  it("accepts only a Google address as the review link", async () => {
+    const owner = await h.login("Sourav Karki", "1111");
+    const o = (await h.api("GET", "/me", undefined, owner)).body.outlets.find((x: any) => x.code === "KTM1");
+    const save = (reviewUrl: string) => h.api("PUT", "/settings/outlet", { name: o.name, serviceChargeBp: 1000, vatBp: 1300, cafe: true, hotel: false, voidLimit: 50000, exchangeRate: 133.5, reviewUrl }, owner);
+    expect((await save("https://evil.example/google.com")).status).toBe(400);
+    expect((await save("javascript:alert(1)")).status).toBe(400);
+    expect((await save("https://g.page/r/abc/review")).status).toBe(200);
+  });
+});

@@ -4,6 +4,7 @@ import { NavLink, useLocation } from "react-router-dom";
 import type { Perm } from "@app/shared";
 import { useAlerts } from "./alerts";
 import { dual, ROLE } from "./lib";
+import { canPush, enablePush } from "./push";
 import { useSession } from "./session";
 import { ACCENTS, saveLook, SCREEN_NAME, screenOf, useLook } from "./theme";
 import { Icon } from "./ui";
@@ -21,13 +22,14 @@ const PRIMARY: Item[] = [
 const MORE: Item[] = ([
   ["/bills", "Bills & reprints", ["bill.pay", "bill.reprint", "reports.view"]],
   ["/menu", "Menu", "menu.edit", "cafe"],
-  ["/qr-menu", "Guest QR menu", ["menu.edit", "settings.manage"], "cafe"],
+  ["/qr-menu", "Guest QR codes", ["menu.edit", "settings.manage"], "cafe"],
   ["/stock", "Stock", ["stock.edit", "reports.view"], "cafe"],
   ["/guests", "Guests", ["hotel.front", "hotel.manage"], "hotel"],
   ["/guest-register", "Guest register", ["hotel.front", "hotel.manage"], "hotel"],
   ["/night-audit", "Night audit", ["hotel.manage", "day.close"], "hotel"],
   ["/hotel-setup", "Rooms & rates", "hotel.manage", "hotel"],
   ["/day-close", "Day close", "day.close", undefined, true],
+  ["/remarks", "Guest remarks", "reports.view", "cafe"],
   ["/reports", "Reports", "reports.view"],
   ["/customers", "Customers", ["customers.manage"]],
   ["/staff", "Staff", "staff.manage"],
@@ -87,7 +89,8 @@ function Drawer({ onClose }: { onClose: () => void }) {
         {outlet.cafe_enabled && <>
           <h3>Notifications</h3>
           <label className="check"><input type="checkbox" checked={sound} onChange={(e) => setSound(e.target.checked)} />Sound</label>
-          {perm === "default" && <button className="btn" onClick={async () => setPerm(await Notification.requestPermission())}>Notify me when the app is in the background</button>}
+          {perm === "default" && <button className="btn" onClick={async () => { setPerm(await Notification.requestPermission()); enablePush().catch(() => {}); }}>Ring this phone for table calls</button>}
+          {!canPush() && <p className="hint">To ring when closed, add this app to the home screen first (needed on iPhone).</p>}
           {perm === "denied" && <p className="hint">Background notifications are blocked in this browser’s site settings.</p>}
           {count > 0 && <button className="btn" onClick={() => { showAll(); onClose(); }}>Show current alerts ({count})</button>}
         </>}

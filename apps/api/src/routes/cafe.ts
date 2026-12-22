@@ -166,7 +166,8 @@ export function cafeRoutes(app: FastifyInstance, env: Env) {
       card.total += total;
       card.status = t.bill_requested || card.status === "bill_printed" ? "bill_printed" : "occupied";
     }
-    return { areas, tables: [...out.values()] };
+    const calls = (await ctx.db.query("SELECT c.id, c.table_id, c.kind, c.items, c.note, (extract(epoch FROM (now() - c.created_at)) / 60)::int AS age_min FROM table_calls c WHERE c.outlet_id=$1 AND c.answered_at IS NULL AND c.created_at > now() - interval '30 minutes' ORDER BY c.created_at", [ctx.outlet.id])).rows;
+    return { areas, tables: [...out.values()], calls };
   });
   const color = z.string().regex(/^#[0-9a-fA-F]{6}$/).nullable();
   route("put", "/floor/areas/:id", { ...M, perm: "tables.manage" }, async (ctx, req) => {
@@ -228,9 +229,8 @@ export function cafeRoutes(app: FastifyInstance, env: Env) {
 
   route("get", "/orders/:id", { ...M, perm: ["bill.pay", "order.create"] }, async (ctx, req) => loadOrder(ctx, (req.params as { id: string }).id));
 
-  route("post", "/orders/:id/send", { ...M, perm: "order.create" }, async (ctx, req) => {
-    const id = (req.params as { id: string }).id;
-    const b = z.object({ note: z.string().optional(), lines: z.array(z.object({ menuItemId: z.string().uuid(), qty: z.number().int().min(1).max(99), optionIds: z.array(z.string().uuid()).default([]), note: z.string().optional() })).min(1) }).parse(req.body);
+  const sendSchema = z.object({ note: z.string().optional(), lines: z.array(z.object({ menuItemId: z.string().uuid(), qty: z.number().int().min(1).max(99), optionIds: z.array(z.string().uuid()).default([]), note: z.string().optional() })).min(1) });
+  async function sendLines(ctx: Ctx, id: string, b: z.infer<typeof sendSchema>) {
     const order = (await ctx.db.query("SELECT * FROM orders WHERE id=$1 FOR UPDATE", [id])).rows[0];
     if (!order) throw notFound("Order not found");
     if (order.status !== "open") throw bad("This order is already closed");
@@ -270,6 +270,23 @@ export function cafeRoutes(app: FastifyInstance, env: Env) {
     await audit(ctx, "order.sent_to_kitchen", "order", id, null, { items: made.length });
     ctx.emit("orders"); ctx.emit("kitchen"); ctx.emit("tables"); ctx.emit("stock");
     return { ok: true, sent: made.length, toPrepare: made.filter((m) => m.station !== "direct").length };
+  }
+  route("post", "/orders/:id/send", { ...M, perm: "order.create" }, async (ctx, req) => sendLines(ctx, (req.params as { id: string }).id, sendSchema.parse(req.body)));
+
+  // accept a guest's order from the table QR: opens the table's order if there is none, then sends it
+  route("post", "/calls/:id/accept", { ...M, perm: "order.create" }, async (ctx, req) => {
+    const call = (await ctx.db.query("SELECT * FROM table_calls WHERE id=$1 AND outlet_id=$2 AND kind='order' AND answered_at IS NULL FOR UPDATE", [(req.params as { id: string }).id, ctx.outlet.id])).rows[0];
+    if (!call) throw bad("Someone has already handled that order");
+    let orderId = (await ctx.db.query("SELECT id FROM orders WHERE table_id=$1 AND status='open' ORDER BY opened_at LIMIT 1", [call.table_id])).rows[0]?.id;
+    if (!orderId) {
+      const n = (await ctx.db.query("SELECT next_series_number($1,$2,$3,'order') AS n", [ctx.tenantId, ctx.outlet.id, ctx.outlet.business_date])).rows[0].n;
+      orderId = uuidv7();
+      await ctx.db.query("INSERT INTO orders (id,tenant_id,outlet_id,order_no,kind,table_id,guests,waiter_id,business_date) VALUES ($1,$2,$3,$4,'dine_in',$5,1,$6,$7)", [orderId, ctx.tenantId, ctx.outlet.id, `A-${pad(n, 4)}`, call.table_id, ctx.userId, ctx.outlet.business_date]);
+    }
+    await sendLines(ctx, orderId, sendSchema.parse({ note: call.note ?? undefined, lines: call.items.map((i: any) => ({ menuItemId: i.menuItemId, qty: i.qty, optionIds: i.optionIds })) }));
+    await ctx.db.query("UPDATE table_calls SET answered_at=now(), answered_by=$1 WHERE id=$2", [ctx.userId, call.id]);
+    ctx.emit("calls");
+    return { orderId };
   });
 
   route("post", "/orders/:id/lines/:lineId/cancel", { ...M, perm: ["order.void", "order.create"] }, async (ctx, req) => {
@@ -446,11 +463,22 @@ export function cafeRoutes(app: FastifyInstance, env: Env) {
         (SELECT string_agg(l.qty || ' × ' || l.name, ', ' ORDER BY l.created_at) FROM order_lines l WHERE l.ticket_id=k.id AND l.status='sent') AS items
       FROM kitchen_tickets k JOIN orders o ON o.id=k.order_id LEFT JOIN cafe_tables t ON t.id=o.table_id
       WHERE k.outlet_id=$1 AND k.status <> 'served' AND k.business_date=$2 ORDER BY k.created_at`, [ctx.outlet.id, ctx.outlet.business_date])).rows;
-    return rows.filter((r: any) => r.items).map((r: any) => ({
+    const calls = (await ctx.db.query(`SELECT c.id, c.kind, c.items, c.note, t.name AS table_name, o.id AS order_id, o.waiter_id,
+        (extract(epoch FROM (now() - c.created_at)) / 60)::int AS age_min
+      FROM table_calls c JOIN cafe_tables t ON t.id=c.table_id
+      LEFT JOIN LATERAL (SELECT id, waiter_id FROM orders WHERE table_id=c.table_id AND status='open' ORDER BY opened_at LIMIT 1) o ON true
+      WHERE c.outlet_id=$1 AND c.answered_at IS NULL AND c.created_at > now() - interval '30 minutes' ORDER BY c.created_at`, [ctx.outlet.id])).rows;
+    const ringing = calls.map((r: any) => ({
+      id: r.id, status: "call", station: "", orderId: r.order_id, mine: r.waiter_id === ctx.userId, unassigned: !r.waiter_id, table: r.table_name,
+      order: r.kind === "order",
+      items: r.kind === "order" ? r.items.map((i: any) => `${i.qty} × ${i.name}`).join(", ") + (r.note ? ` · ${r.note}` : "") : ({ waiter: "Asking for a waiter", bill: "Asking for the bill", water: "Asking for water" } as Record<string, string>)[r.kind],
+      ageMin: r.age_min, level: r.age_min >= 5 ? 2 : r.age_min >= 2 ? 1 : 0,
+    }));
+    return ringing.concat(rows.filter((r: any) => r.items).map((r: any) => ({
       id: r.id, status: r.status, station: r.station, orderId: r.order_id, mine: r.waiter_id === ctx.userId,
       table: r.table_name ?? `${r.kind === "takeaway" ? "Takeaway" : r.kind === "phone" ? "Phone" : "Room"} ${r.order_no}`,
-      items: r.items, ageMin: r.age_min, level: delayLevel(r.status, r.age_min, r.ready_min, ctx.outlet.late_after_min),
-    }));
+      unassigned: false, items: r.items, ageMin: r.age_min, level: delayLevel(r.status, r.age_min, r.ready_min, ctx.outlet.late_after_min),
+    })) as any);
   });
 
   // ---------------- stock ----------------

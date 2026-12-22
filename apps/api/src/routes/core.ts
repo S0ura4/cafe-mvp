@@ -113,7 +113,7 @@ export function coreRoutes(app: FastifyInstance, env: Env) {
   // ---------- me ----------
   route("get", "/me", {}, async (ctx) => {
     const tenant = (await ctx.db.query("SELECT id,name,pan,vat_registered,address,plan,trial_ends_at,paid_until,code FROM tenants")).rows[0];
-    const outlets = (await ctx.db.query("SELECT id,name,code,cafe_enabled,hotel_enabled,business_date,service_charge_bp,vat_bp,void_limit,exchange_rate,address,accent,late_after_min,logo,menu_slug FROM outlets ORDER BY name")).rows;
+    const outlets = (await ctx.db.query("SELECT id,name,code,cafe_enabled,hotel_enabled,business_date,service_charge_bp,vat_bp,void_limit,exchange_rate,address,accent,late_after_min,logo,menu_slug,guest_phone,review_url FROM outlets ORDER BY name")).rows;
     const me = (await ctx.db.query("SELECT id,name,role,outlet_id FROM users WHERE id=$1", [ctx.userId])).rows[0];
     const until = [tenant.trial_ends_at, tenant.paid_until].filter(Boolean).sort().pop() ?? null;
     const visible = me.outlet_id ? outlets.filter((o: { id: string }) => o.id === me.outlet_id) : outlets;
@@ -131,7 +131,10 @@ export function coreRoutes(app: FastifyInstance, env: Env) {
   route("put", "/settings/outlet", { perm: "settings.manage" }, async (ctx, req) => {
     const b = z.object({ name: z.string().min(2), address: z.string().nullable().optional(), serviceChargeBp: z.number().int().min(0).max(1500), vatBp: z.number().int().min(0).max(2000),
       cafe: z.boolean(), hotel: z.boolean(), voidLimit: z.number().int().min(0), exchangeRate: z.number().positive(),
-      accent: z.string().regex(/^#[0-9a-fA-F]{6}$/).nullable().optional(), lateAfterMin: z.number().int().min(1).max(180).optional() }).parse(req.body);
+      accent: z.string().regex(/^#[0-9a-fA-F]{6}$/).nullable().optional(), lateAfterMin: z.number().int().min(1).max(180).optional(),
+      guestPhone: z.string().regex(/^(\+?[0-9 -]{6,20})?$/, "Enter a phone number, digits only").nullable().optional(),
+      // shown to guests as a button, so only a real Google address is accepted
+      reviewUrl: z.string().max(500).regex(/^(https:\/\/([a-z0-9-]+\.)*(google\.[a-z.]{2,6}|g\.page|goo\.gl)\/\S*)?$/i, "Paste the https review link from your Google Business profile").nullable().optional() }).parse(req.body);
     if (!b.cafe && !b.hotel) throw bad("Keep at least one module on");
     const before = (await ctx.db.query("SELECT * FROM outlets WHERE id=$1", [ctx.outlet.id])).rows[0];
     delete before.logo;
@@ -139,6 +142,8 @@ export function coreRoutes(app: FastifyInstance, env: Env) {
       [b.name, b.address ?? null, b.serviceChargeBp, b.vatBp, b.cafe, b.hotel, b.voidLimit, b.exchangeRate, ctx.outlet.id]);
     if (b.accent !== undefined) await ctx.db.query("UPDATE outlets SET accent=$1 WHERE id=$2", [b.accent, ctx.outlet.id]);
     if (b.lateAfterMin !== undefined) await ctx.db.query("UPDATE outlets SET late_after_min=$1 WHERE id=$2", [b.lateAfterMin, ctx.outlet.id]);
+    if (b.guestPhone !== undefined) await ctx.db.query("UPDATE outlets SET guest_phone=$1 WHERE id=$2", [b.guestPhone || null, ctx.outlet.id]);
+    if (b.reviewUrl !== undefined) await ctx.db.query("UPDATE outlets SET review_url=$1 WHERE id=$2", [b.reviewUrl || null, ctx.outlet.id]);
     await audit(ctx, "settings.outlet", "outlet", ctx.outlet.id, before, b);
   });
   // Raster images only: an SVG logo could carry script.

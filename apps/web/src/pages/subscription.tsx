@@ -24,7 +24,7 @@ export default function Subscription() {
       {x.locked && <div className="note warn"><strong>Your subscription has expired.</strong> Bills, menus and reports can still be read, but nothing can be changed until you renew.</div>}
       <section className="card col"><h2>Choose a plan</h2>
         <div className="fgrid">{x.plans.map((p: any) => (
-          <button key={p.id} className="obtn" style={{ padding: 16, borderWidth: (plan || x.plan) === p.id ? 2 : 1, borderColor: (plan || x.plan) === p.id ? "var(--teal)" : undefined, background: (plan || x.plan) === p.id ? "var(--teal-l)" : "#fff" }} onClick={() => setPlan(p.id)}>
+          <button key={p.id} className="obtn" style={{ padding: 16, borderWidth: (plan || x.plan) === p.id ? 2 : 1, borderColor: (plan || x.plan) === p.id ? "var(--teal)" : undefined, background: (plan || x.plan) === p.id ? "var(--teal-l)" : "var(--card)" }} onClick={() => setPlan(p.id)}>
             <b style={{ fontSize: 17 }}>{p.name}</b><span className="muted small">{p.blurb}</span><span style={{ fontFamily: "var(--head)", fontWeight: 700, fontSize: 20, marginTop: 6 }}>{rs(p.monthly)} / month</span></button>))}</div>
         <div className="tabs"><button className={`tab ${months === 1 ? "on" : ""}`} onClick={() => setMonths(1)}>Monthly</button><button className={`tab ${months === 12 ? "on" : ""}`} onClick={() => setMonths(12)}>Yearly · 2 months free</button></div>
         <Field label="Payment reference (Fonepay / bank transfer ID)"><input value={ref} onChange={(e) => setRef(e.target.value)} /></Field>

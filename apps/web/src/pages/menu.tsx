@@ -23,7 +23,7 @@ export default function Menu() {
   const items = m.data.items.filter((i) => i.category_id === cur);
   return (
     <Page>
-      <div className="row sp"><h1 style={{ fontSize: 24 }}>Menu</h1><div className="row"><Link className="btn linkish" to="/qr-menu">Guest QR menu</Link><button className="btn" onClick={() => setImp(true)}>Import from Excel / CSV</button><button className="btn primary" onClick={() => setEdit({ category_id: cur, station: "kitchen", vatable: true, service_chargeable: true, options: [] })}>+ Add item</button></div></div>
+      <div className="row sp"><h1 style={{ fontSize: 24 }}>Menu</h1><div className="row"><Link className="btn linkish" to="/qr-menu">Guest QR codes</Link><button className="btn" onClick={() => setImp(true)}>Import from Excel / CSV</button><button className="btn primary" onClick={() => setEdit({ category_id: cur, station: "kitchen", vatable: true, service_chargeable: true, options: [] })}>+ Add item</button></div></div>
       <div className="row"><div className="tabs">{m.data.categories.map((c) => <button key={c.id} className={`tab ${c.id === cur ? "on" : ""}`} onClick={() => setCat(c.id)}>{c.name} ({m.data!.items.filter((i) => i.category_id === c.id).length})</button>)}</div>
         <input style={{ maxWidth: 180 }} placeholder="New category" value={newCat} onChange={(e) => setNewCat(e.target.value)} aria-label="New category" /><button className="btn sm" disabled={!newCat} onClick={() => addCat.mutate(undefined)}>Add</button>
         {cur && !items.length && <button className="btn sm danger" onClick={() => delCat.mutate(cur)}>Remove empty category</button>}

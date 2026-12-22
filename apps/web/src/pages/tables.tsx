@@ -8,13 +8,15 @@ import { Field, Icon, Loading, Modal } from "../ui";
 
 interface Bill { id: string; order_no: string; total: number; guests: number }
 interface Tbl { id: string; name: string; seats: number; area_id: string; status: "free" | "occupied" | "bill_printed"; order_id: string | null; total: number; waiter_name: string | null; guests: number | null; minutes: number | null; orders: Bill[] }
+interface Call { id: string; table_id: string; kind: string; age_min: number; note: string | null; items: { qty: number; name: string }[] | null }
+const ASKS: Record<string, string> = { waiter: "wants a waiter", bill: "wants the bill", water: "wants water", order: "wants to order" };
 interface Area { id: string; name: string; color: string | null }
 const STATE = { free: "Free", occupied: "Occupied", bill_printed: "Bill requested" };
 
 export default function Tables() {
   const { can } = useSession();
   const nav = useNavigate();
-  const floor = useGet<{ areas: Area[]; tables: Tbl[] }>("/floor");
+  const floor = useGet<{ areas: Area[]; tables: Tbl[]; calls: Call[] }>("/floor");
   const [area, setArea] = useState<string | null>(null);
   const [pick, setPick] = useState<Tbl | null>(null);
   const [bills, setBills] = useState<Tbl | null>(null);
@@ -22,13 +24,16 @@ export default function Tables() {
   const [other, setOther] = useState<null | "takeaway" | "phone">(null);
   const [contact, setContact] = useState("");
   const [manage, setManage] = useState(false);
+  const answer = useAct((id: string) => post(`/calls/${id}/answer`), { ok: "Marked as answered" });
+  const accept = useAct((id: string) => post(`/calls/${id}/accept`), { ok: "Sent to kitchen" });
+  const decline = useAct((id: string) => post(`/calls/${id}/decline`), { ok: "Order declined. Please tell the table." });
   const [merging, setMerging] = useState<string[] | null>(null); // order ids, the first keeps the bill
 
   const open = useAct((b: { kind: string; tableId?: string; guests?: number; contact?: string }) => post<{ id: string }>("/orders", b), { onDone: (r) => nav(`/order/${r.id}`) });
   const merge = useAct((ids: string[]) => post(`/orders/${ids[0]}/absorb`, { orderIds: ids.slice(1) }), { ok: "Tables merged into one bill", onDone: () => setMerging(null) });
 
   if (!floor.data) return <Shell><Loading /></Shell>;
-  const { areas, tables } = floor.data;
+  const { areas, tables, calls } = floor.data;
   const cur = area ?? areas[0]?.id;
   const busy = tables.filter((t) => t.order_id);
   const nameOf = (orderId: string) => tables.find((t) => t.orders.some((b) => b.id === orderId))?.name ?? "?";
@@ -52,13 +57,24 @@ export default function Tables() {
             return <button key={a.id} className={`cat ${a.id === cur ? "on" : ""}`} onClick={() => setArea(a.id)}>{a.color && <i className="dot" style={{ background: a.color }} />}{a.name}{n > 0 && <span className="n">{n}</span>}</button>;
           })}
         </nav>
+        {calls.map((c) => (
+          <div key={c.id} className="callrow" role="status">
+            {Icon.bell}<span className="grow"><b>Table {tables.find((t) => t.id === c.table_id)?.name}</b> {ASKS[c.kind]} · {c.age_min} min{c.items && <span className="callitems">{c.items.map((i) => `${i.qty} × ${i.name}`).join(", ")}{c.note ? ` · ${c.note}` : ""}</span>}</span>
+            {c.kind === "order" ? (
+              <>
+                <button className="btn primary sm" disabled={accept.isPending} onClick={() => accept.mutate(c.id)}>Send to kitchen</button>
+                <button className="btn sm" disabled={decline.isPending} onClick={() => decline.mutate(c.id)}>Decline</button>
+              </>
+            ) : <button className="btn primary sm" disabled={answer.isPending} onClick={() => answer.mutate(c.id)}>On my way</button>}
+          </div>
+        ))}
         {merging && <div className="note warn"><strong>Tap the tables to join.</strong> The first one you tap keeps the bill; the others become free.</div>}
         <div className="tgrid">
           {tables.filter((t) => t.area_id === cur).map((t) => {
             const sel = t.orders.some((b) => chosen.includes(b.id));
             const color = areas.find((a) => a.id === t.area_id)?.color;
             return (
-              <button key={t.id} className={`tcard ${t.status} ${sel ? "sel" : ""}`} disabled={!!merging && !t.order_id} aria-pressed={merging ? sel : undefined} onClick={() => tap(t)}>
+              <button key={t.id} className={`tcard ${t.status} ${sel ? "sel" : ""} ${calls.some((c) => c.table_id === t.id) ? "calling" : ""}`} disabled={!!merging && !t.order_id} aria-pressed={merging ? sel : undefined} onClick={() => tap(t)}>
                 {color && <i className="areabar" style={{ background: color }} />}
                 <span className="row sp" style={{ width: "100%" }}><b>{t.name}</b><span className="meta">{Icon.users}{t.order_id ? t.orders.reduce((s, b) => s + b.guests, 0) : t.seats}</span></span>
                 <span className="state">{STATE[t.status]}{t.orders.length > 1 ? ` · ${t.orders.length} bills` : ""}</span>

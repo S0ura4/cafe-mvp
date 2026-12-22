@@ -21,7 +21,7 @@ export function publicRoutes(app: FastifyInstance, env: Env) {
           (m.available AND (s.qty IS NULL OR s.qty > 0)) AS available
         FROM menu_items m JOIN menu_categories c ON c.id=m.category_id AND c.guest_visible LEFT JOIN stock_items s ON s.id=m.stock_item_id
         WHERE m.outlet_id=$1 AND m.active ORDER BY m.sort, m.name`);
-      const options = await q("SELECT o.item_id, o.kind, o.name, o.price_delta FROM menu_options o JOIN menu_items m ON m.id=o.item_id WHERE m.outlet_id=$1 ORDER BY o.kind, o.price_delta");
+      const options = await q("SELECT o.id, o.item_id, o.kind, o.name, o.price_delta FROM menu_options o JOIN menu_items m ON m.id=o.item_id WHERE m.outlet_id=$1 ORDER BY o.kind, o.price_delta");
       return {
         ...outlet,
         categories: categories.filter((c) => items.some((i) => i.category_id === c.id)),

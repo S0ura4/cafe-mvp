@@ -11,6 +11,8 @@ import { Loading, ToastProvider } from "./ui";
 import Login, { Signup } from "./pages/login";
 
 const GuestMenu = lazy(() => import("./pages/guestmenu"));
+const TableMenu = lazy(() => import("./pages/guestmenu").then((m) => ({ default: m.TableMenu })));
+const Remarks = lazy(() => import("./pages/remarks"));
 const QrMenu = lazy(() => import("./pages/qrmenu"));
 const Tables = lazy(() => import("./pages/tables"));
 const Order = lazy(() => import("./pages/order"));
@@ -61,6 +63,7 @@ export default function App() {
           <Routes>
             <Route path="/login" element={<Login />} />
             <Route path="/signup" element={<Signup />} />
+            <Route path="/t/:slug" element={<Suspense fallback={<Loading />}><TableMenu /></Suspense>} />
             <Route path="/m/:slug" element={<Suspense fallback={<Loading />}><GuestMenu /></Suspense>} />
             <Route path="/*" element={
               <Authed>
@@ -75,6 +78,7 @@ export default function App() {
                   <Route path="/bills" element={<Guard perm={["bill.pay", "bill.reprint", "reports.view"]}><Bills /></Guard>} />
                   <Route path="/receipt/:id" element={<Guard perm={["bill.pay", "bill.reprint", "reports.view"]}><Receipt /></Guard>} />
                   <Route path="/menu" element={<Guard perm="menu.edit" mod="cafe"><Menu /></Guard>} />
+                  <Route path="/remarks" element={<Guard perm="reports.view"><Remarks /></Guard>} />
                   <Route path="/qr-menu" element={<Guard perm={["menu.edit", "settings.manage"]} mod="cafe"><QrMenu /></Guard>} />
                   <Route path="/stock" element={<Guard perm={["stock.edit", "reports.view"]} mod="cafe"><Stock /></Guard>} />
                   <Route path="/reports" element={<Guard perm="reports.view"><Reports /></Guard>} />
