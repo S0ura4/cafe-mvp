@@ -5,6 +5,7 @@ import { audit, bad, HttpError, makeRouter, notFound, type Ctx, type Env } from 
 import { adDate, addDays, bsOf, computeBill, issueInvoice, tenantInfo, type BillLine } from "../lib/invoice.js";
 import { closeDay } from "./billing.js";
 import { loadOrder, toBill } from "./cafe.js";
+import { cashExpenses } from "./expenses.js";
 
 const pad = (n: number, w: number) => String(n).padStart(w, "0");
 const H = { module: "hotel" as const };
@@ -471,7 +472,7 @@ export function hotelRoutes(app: FastifyInstance, env: Env) {
     const open = (await ctx.db.query("SELECT count(*)::int AS n FROM orders WHERE outlet_id=$1 AND status='open'", [ctx.outlet.id])).rows[0].n;
     const cash = (await ctx.db.query("SELECT coalesce(sum(amount),0)::bigint AS s FROM payments WHERE outlet_id=$1 AND business_date=$2 AND method='cash'", [ctx.outlet.id, bd])).rows[0].s;
     const last = (await ctx.db.query("SELECT * FROM night_audits WHERE outlet_id=$1 ORDER BY business_date DESC LIMIT 1", [ctx.outlet.id])).rows[0] ?? null;
-    return { businessDate: bd, bs: bsOf(bd), roomsToPost: toPost.length, toPost, dueOut, noShows, openOrders: open, cashSales: cash, last };
+    return { businessDate: bd, bs: bsOf(bd), roomsToPost: toPost.length, toPost, dueOut, noShows, openOrders: open, cashSales: cash, cashExpenses: await cashExpenses(ctx, bd), last };
   });
   route("post", "/night-audit", { ...H, perm: ["hotel.manage", "day.close"] }, async (ctx, req) => {
     const b = z.object({ countedCash: z.number().int().min(0), openingCash: z.number().int().min(0).default(0), notes: z.string().optional() }).parse(req.body);

@@ -13,7 +13,7 @@ export default function NightAudit() {
   if (!a.data) return <Loading />;
   const x = a.data;
   const blocked = x.dueOut.length > 0 || x.openOrders > 0;
-  const expected = parseRs(opening || "0") + x.cashSales;
+  const expected = parseRs(opening || "0") + x.cashSales - x.cashExpenses;
   return (
     <Page>
       <h1 style={{ fontSize: 24 }}>Night audit</h1>
@@ -34,6 +34,7 @@ export default function NightAudit() {
         </section>
         <section className="card col" style={{ flex: "1 1 340px" }}><h2>Count the cash and close</h2>
           <Field label="Opening cash in drawer (Rs.)"><input inputMode="decimal" value={opening} onChange={(e) => setOpening(e.target.value)} /></Field>
+          {x.cashExpenses > 0 && <div className="row sp"><span className="muted">Cash expenses taken off</span><b>− {rs(x.cashExpenses)}</b></div>}
           <div className="row sp"><span className="muted">Expected cash</span><b>{rs(expected)}</b></div>
           <Field label="Cash counted (Rs.)"><input inputMode="decimal" value={counted} onChange={(e) => setCounted(e.target.value)} placeholder="0.00" /></Field>
           {counted !== "" && <div className={`note ${parseRs(counted) === expected ? "good" : "warn"}`}><strong>{parseRs(counted) === expected ? "Cash matches" : `Difference ${num(parseRs(counted) - expected)}`}</strong></div>}

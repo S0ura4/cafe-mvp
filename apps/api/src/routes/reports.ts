@@ -118,6 +118,8 @@ export function reportRoutes(app: FastifyInstance, env: Env) {
     const [today, prev] = [await day(date), await day(lastWeek)];
     const credited = (await ctx.db.query("SELECT coalesce(sum(amount),0)::bigint AS s FROM credit_notes WHERE ($1::uuid IS NULL OR outlet_id=$1) AND ad_date=$2", [sc, date])).rows[0].s;
 
+    const spent = (await ctx.db.query("SELECT coalesce(sum(amount),0)::bigint AS s FROM expenses WHERE ($1::uuid IS NULL OR outlet_id=$1) AND business_date=$2 AND voided_at IS NULL", [sc, date])).rows[0].s;
+
     const rooms = (await ctx.db.query(`SELECT count(*) FILTER (WHERE hk_status <> 'out_of_order')::int AS total FROM rooms WHERE ($1::uuid IS NULL OR outlet_id=$1)`, [sc])).rows[0].total as number;
     const occ = (await ctx.db.query(`SELECT count(*)::int AS n FROM reservations WHERE ($1::uuid IS NULL OR outlet_id=$1) AND status='in_house' AND check_in <= $2 AND check_out > $2`, [sc, date])).rows[0].n as number;
 
@@ -151,7 +153,7 @@ export function reportRoutes(app: FastifyInstance, env: Env) {
     const sum = hours.reduce((a, h) => a + h.total, 0);
     return {
       date, outlets: ctx.allOutlets ? "all" : ctx.outlet.name,
-      kpi: { sales: today.total - credited, bills: today.bills, avg: today.bills ? Math.round(today.total / today.bills) : 0, vat: today.vat,
+      kpi: { sales: today.total - credited, bills: today.bills, avg: today.bills ? Math.round(today.total / today.bills) : 0, vat: today.vat, expenses: spent, leftOver: today.total - credited - spent,
         prevSales: prev.total, prevBills: prev.bills, occupancy: rooms ? occ / rooms : null, occupied: occ, rooms },
       hours, peakHour: peak.total ? peak.hour : null, dinnerShare: sum ? dinner / sum : 0,
       topItems, payments, roomCharges, attention,

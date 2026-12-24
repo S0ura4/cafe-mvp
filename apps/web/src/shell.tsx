@@ -21,6 +21,7 @@ const PRIMARY: Item[] = [
 ];
 const MORE: Item[] = ([
   ["/bills", "Bills & reprints", ["bill.pay", "bill.reprint", "reports.view"]],
+  ["/expenses", "Expenses", "day.close"],
   ["/menu", "Menu", "menu.edit", "cafe"],
   ["/qr-menu", "Guest QR codes", ["menu.edit", "settings.manage"], "cafe"],
   ["/stock", "Stock", ["stock.edit", "reports.view"], "cafe"],

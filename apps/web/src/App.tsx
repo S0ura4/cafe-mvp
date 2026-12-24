@@ -24,6 +24,7 @@ const Menu = lazy(() => import("./pages/menu"));
 const Stock = lazy(() => import("./pages/stock"));
 const Reports = lazy(() => import("./pages/reports"));
 const Dashboard = lazy(() => import("./pages/dashboard"));
+const Expenses = lazy(() => import("./pages/expenses"));
 const DayClose = lazy(() => import("./pages/dayclose"));
 const Customers = lazy(() => import("./pages/customers"));
 const Staff = lazy(() => import("./pages/staff"));
@@ -82,6 +83,7 @@ export default function App() {
                   <Route path="/qr-menu" element={<Guard perm={["menu.edit", "settings.manage"]} mod="cafe"><QrMenu /></Guard>} />
                   <Route path="/stock" element={<Guard perm={["stock.edit", "reports.view"]} mod="cafe"><Stock /></Guard>} />
                   <Route path="/reports" element={<Guard perm="reports.view"><Reports /></Guard>} />
+                  <Route path="/expenses" element={<Guard perm="day.close"><Expenses /></Guard>} />
                   <Route path="/day-close" element={<Guard perm="day.close"><DayClose /></Guard>} />
                   <Route path="/customers" element={<Guard perm="customers.manage"><Customers /></Guard>} />
                   <Route path="/staff" element={<Guard perm="staff.manage"><Staff /></Guard>} />

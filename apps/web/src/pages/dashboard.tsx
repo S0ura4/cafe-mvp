@@ -20,6 +20,8 @@ export default function Dashboard() {
   const title = x.dinnerShare >= 0.3 ? `Dinner is the peak: 6 to 9 PM brings ${Math.round(x.dinnerShare * 100)}% of today's sales` : peak ? `Busiest hour so far: ${hourLabel(peak.hour)}` : "No sales yet today";
   const kpis = [
     { l: "Sales today (incl. VAT)", v: rsInt(x.kpi.sales), d: sp === null ? "no comparison yet" : `${sp >= 0 ? "+" : ""}${sp}% vs last ${dow}`, c: sp === null ? "" : sp >= 0 ? "up" : "down" },
+    { l: "Expenses today", v: rsInt(x.kpi.expenses), d: "cash and other", c: "" },
+    { l: "Sales minus expenses", v: rsInt(x.kpi.leftOver), d: "today", c: x.kpi.leftOver < 0 ? "down" : "up" },
     { l: "Bills issued", v: String(x.kpi.bills), d: `${bp >= 0 ? "+" : ""}${bp} vs last ${dow}`, c: bp >= 0 ? "up" : "down" },
     { l: "Average bill", v: rsInt(x.kpi.avg), d: "per bill", c: "" },
     ...(x.kpi.rooms ? [{ l: "Room occupancy tonight", v: `${Math.round(x.kpi.occupancy * 100)}%`, d: `${x.kpi.occupied} of ${x.kpi.rooms} rooms`, c: "" }] : []),

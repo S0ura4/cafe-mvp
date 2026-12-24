@@ -2,6 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { uuidv7 } from "@app/shared";
 import { audit, bad, makeRouter, notFound, type Ctx, type Env } from "../framework.js";
+import { cashExpenses } from "./expenses.js";
 import { addDays, adDate, bsOf, fyOf, loadInvoice, receiptText, tenantInfo } from "../lib/invoice.js";
 
 /** Close the business day for the current outlet: cash count, lock, roll the date. Shared with night audit. */
@@ -11,7 +12,7 @@ export async function closeDay(ctx: Ctx, countedCash: number, openingCash: numbe
   if (open) throw bad(`${open} open order${open > 1 ? "s" : ""} must be billed or cancelled before closing the day`);
   const cash = (await ctx.db.query("SELECT coalesce(sum(amount),0)::bigint AS s FROM payments WHERE outlet_id=$1 AND business_date=$2 AND method='cash'", [ctx.outlet.id, bd])).rows[0].s;
   const sales = (await ctx.db.query("SELECT coalesce(sum(grand_total),0)::bigint AS s FROM invoices WHERE outlet_id=$1 AND ad_date=$2", [ctx.outlet.id, bd])).rows[0].s;
-  const expected = openingCash + cash;
+  const expected = openingCash + cash - (await cashExpenses(ctx, bd));
   const id = uuidv7();
   try {
     await ctx.db.query(`INSERT INTO day_closes (id,tenant_id,outlet_id,business_date,opening_cash,expected_cash,counted_cash,difference,sales_total,notes,closed_by)
@@ -105,7 +106,7 @@ export function billingRoutes(app: FastifyInstance, env: Env) {
     const last = (await ctx.db.query("SELECT business_date, counted_cash, difference FROM day_closes WHERE outlet_id=$1 ORDER BY business_date DESC LIMIT 1", [ctx.outlet.id])).rows[0] ?? null;
     const history = (await ctx.db.query("SELECT d.*, u.name AS closed_by_name FROM day_closes d LEFT JOIN users u ON u.id=d.closed_by WHERE d.outlet_id=$1 ORDER BY d.business_date DESC LIMIT 14", [ctx.outlet.id])).rows;
     const cash = by.find((p: any) => p.method === "cash")?.amount ?? 0;
-    return { businessDate: bd, bs: bsOf(bd), bills: sales.n, sales: sales.s, credited, byMethod: by, cashSales: cash, openOrders: open, last, history, hotel: ctx.outlet.hotel_enabled };
+    return { businessDate: bd, bs: bsOf(bd), bills: sales.n, sales: sales.s, credited, byMethod: by, cashSales: cash, cashExpenses: await cashExpenses(ctx, bd), openOrders: open, last, history, hotel: ctx.outlet.hotel_enabled };
   });
   route("post", "/day-close", { perm: "day.close" }, async (ctx, req) => {
     const b = z.object({ countedCash: z.number().int().min(0), openingCash: z.number().int().min(0).default(0), notes: z.string().optional() }).parse(req.body);
